@@ -304,3 +304,33 @@ def plotly_asset():
 def chart_asset():
     from fastapi.responses import FileResponse
     return FileResponse(Path(__file__).with_name("charts.js"), media_type="application/javascript")
+
+
+@app.get("/history/export")
+def history_export():
+    from fastapi.responses import Response
+    from .history_transfer import export_history
+    db=store()
+    try:
+        data=export_history(db)
+    except ValueError as e:
+        raise HTTPException(400,str(e)) from None
+    finally:
+        db.close()
+    return Response(data,media_type="application/json",headers={"Content-Disposition":"attachment; filename=tariffkollen-historik.json","Cache-Control":"no-store"})
+
+@app.post("/history/import")
+async def history_import(file:UploadFile=File(...)):
+    from .history_transfer import import_history, MAX_BYTES
+    from starlette.concurrency import run_in_threadpool
+    data=await file.read(MAX_BYTES+1)
+    if len(data)>MAX_BYTES:
+        raise HTTPException(413,"Historikfilen är för stor.")
+    def load():
+        db=store()
+        try: return import_history(db,data)
+        finally: db.close()
+    try:
+        return await run_in_threadpool(load)
+    except (ValueError,TypeError,OverflowError,RecursionError):
+        raise HTTPException(400,"Ogiltig historikfil eller motstridiga dubbletter.") from None
