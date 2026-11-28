@@ -1,5 +1,11 @@
 # AGENTS.md
 
+## Omläsning och Influx-inloggning i 0.1.8
+
+- Influx-inloggning kan anges i HA-alternativ eller i en lokal JSON-fil i skrivskyddad SSL-mapp. Filen har företräde och innehåller username/password. Konfigurerad inloggning används av både formuläranrop och sparade jobb för samma server. Gamla jobb med sparad inloggning fungerar som tidigare.
+
+- Efter 0.1.7 finns ett separat månadsjobb under Inställningar. Det använder den sparade Influx-anslutningen, läser redan behandlade timmar i block om högst sju dagar och kompletterar bara timmar som saknar ett sparat värde. Jobbet fortsätter när den ordinarie importen är ikapp, kan pausas med den ordinarie importen och sparar sin position separat. November är ännu inte omräknad i HA.
+
 ## Loggade nolltimmar i 0.1.7
 
 - Loggade timmar med oförändrad Wh-räknare sparas som 0 kWh när timmens båda gränser kan fastställas, även om det är mer än tio minuter mellan lika värden. En hel timme utan mätpunkt kan inte bekräftas som noll. Tiominutersgränsen gäller fortfarande där räknaren ändras och en lucka gör timfördelningen osäker. Befintliga luckor behöver läsas om från Influx för att räknas med den nya regeln. Regressionsprov täcker loggad noll, tom timme och ändrad räknare över ett långt glapp.

@@ -1,13 +1,16 @@
 """Persistent background import, one bounded interval at a time."""
-import os, json, threading, time
+import os, json, threading
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from .influx import Influx
+from .influx_settings import configured_credentials
 from .meter import counter_hours
 from .store import Store
+from .core import LOCAL
 
 lock=threading.RLock()
 stop=threading.Event()
+wake=threading.Event()
 worker=None
 def path():
     return Path(os.environ.get("TARIFFKOLLEN_DB","data/tariffkollen.sqlite")).with_name("influx-job.json")
@@ -25,6 +28,15 @@ def save(state):
 def status():
     s=load()
     return {k:v for k,v in s.items() if k!="password"}
+
+
+def local_credentials(server):
+    return configured_credentials(server, lambda: load().get("base_url"))
+
+
+def job_client(state):
+    username, password = local_credentials(state["base_url"]) or (state["username"], state["password"])
+    return Influx(state["base_url"], state["database"], username or None, password)
 def configure(client,base_url,database,username,password):
     with lock:
         old=load()
@@ -43,8 +55,62 @@ def enable(value):
         if not s: raise ValueError("Configure connection first")
         s.update(enabled=value,state="queued" if value else "paused")
         save(s)
+    wake.set()
+
+
+def queue_repair(month):
+    start = datetime.strptime(month, "%Y-%m").replace(tzinfo=LOCAL)
+    if start.strftime("%Y-%m") != month:
+        raise ValueError("Välj en giltig månad.")
+    end = start.replace(year=start.year + (start.month == 12), month=start.month % 12 + 1)
+    with lock:
+        state = load()
+        if not state.get("enabled"):
+            raise ValueError("Aktivera automatisk import först.")
+        if state.get("repair", {}).get("state") in ("queued", "running"):
+            raise ValueError("En omläsning pågår redan.")
+        start = max(start.astimezone(timezone.utc), datetime.fromisoformat(state["start"]))
+        end = min(end.astimezone(timezone.utc), datetime.fromisoformat(state["cursor"]))
+        if end <= start:
+            raise ValueError("Månaden innehåller inga tidigare behandlade timmar.")
+        state["repair"] = {"month": month, "cursor": start.isoformat(), "end": end.isoformat(),
+                           "state": "queued", "recovered": 0}
+        save(state)
+    wake.set()
+
+
+def repair_chunk(snapshot):
+    repair = snapshot["repair"]
+    start = datetime.fromisoformat(repair["cursor"])
+    end = min(start + timedelta(days=7), datetime.fromisoformat(repair["end"]))
+    source = f'influx:{snapshot["database"]}:Wh:total_import'
+    try:
+        client = job_client(snapshot)
+        samples = client.samples("Wh", "total_import", start-timedelta(minutes=10), end+timedelta(minutes=10))
+        rows, _ = counter_hours(samples, start, end, source=source)
+        with lock:
+            current = load()
+            if stop.is_set() or not current.get("enabled") or current.get("repair") != repair:
+                return
+            db = Store(os.environ.get("TARIFFKOLLEN_DB", "data/tariffkollen.sqlite"))
+            try:
+                recovered = db.fill_missing(rows)
+            finally:
+                db.close()
+            current["repair"].update(cursor=end.isoformat(), recovered=repair["recovered"] + recovered,
+                                     state="done" if end.isoformat() == repair["end"] else "running")
+            save(current)
+    except Exception:
+        with lock:
+            current = load()
+            if current.get("repair") == repair:
+                current["repair"]["state"] = "failed"
+                save(current)
+
+
 def run():
     while not stop.is_set():
+        wake.clear()
         try:
             s=load()
             if not s.get("enabled"):
@@ -54,14 +120,17 @@ def run():
             target=(datetime.now(timezone.utc)-timedelta(minutes=10)).replace(minute=0,second=0,microsecond=0)
             b=min(a+timedelta(days=7),target)
             if b<=a:
+                if s.get("repair", {}).get("state") in ("queued", "running"):
+                    repair_chunk(s)
+                    continue
                 with lock:
                     current=load()
                     if current.get("enabled"):
                         current.update(state="waiting",target=target.isoformat())
                         save(current)
-                stop.wait(60)
+                wake.wait(60)
                 continue
-            client=Influx(s["base_url"],s["database"],s["username"] or None,s["password"])
+            client=job_client(s)
             samples=client.samples("Wh","total_import",a-timedelta(minutes=10),b+timedelta(minutes=10))
             rows,gaps=counter_hours(samples,a,b,source=f'influx:{s["database"]}:Wh:total_import')
             with lock:
@@ -89,6 +158,7 @@ def start_worker():
 def stop_worker():
     global worker
     stop.set()
+    wake.set()
     if worker is not None:
         worker.join(timeout=65)
         if not worker.is_alive():

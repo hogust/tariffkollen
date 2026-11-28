@@ -1,6 +1,5 @@
 """Initial local web UI; manual dynamic-price comparison only."""
 import os, tempfile
-import json
 from urllib.parse import urlsplit
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -14,6 +13,7 @@ from .importer import read_hours
 
 from . import jobs
 from .api import GridAPI
+from .influx_settings import read_options
 from .gothenburg import FIXED_SEK, month_bounds, monthly_cost, pilot_cost, pilot_price_environment
 
 @asynccontextmanager
@@ -86,7 +86,7 @@ def influx_test(base_url:str=Form(...),database:str=Form(...),username:str=Form(
 def allowed_influx_url(options_path=Path("/data/options.json")):
     """Resolve the trusted server from deployment config or an existing job."""
     try:
-        options = json.loads(options_path.read_text(encoding="utf-8")) if options_path.is_file() else {}
+        options = read_options(options_path)
         configured = os.environ.get("TARIFFKOLLEN_INFLUX_URL") or options.get("influx_url")
         if not configured:
             configured = jobs.load().get("base_url")
@@ -109,6 +109,16 @@ def influx_client(base_url,database,username,password):
         raise HTTPException(400, "Ange InfluxDB-server i appens HA-konfiguration eller TARIFFKOLLEN_INFLUX_URL.")
     if base_url.rstrip("/") != allowed:
         raise HTTPException(400, "Servern måste matcha appens konfiguration.")
+    try:
+        local = jobs.local_credentials(allowed)
+        if not local and not username and not password:
+            saved = jobs.load()
+            if saved.get("base_url", "").rstrip("/") == allowed and saved.get("database") == database:
+                username, password = saved["username"], saved["password"]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        raise HTTPException(400, "Kontrollera Influx-inloggningen i HA-konfigurationen och eventuell nyckelfil.") from None
+    if local:
+        username, password = local
     return Influx(allowed,database,username or None,password)
 
 @app.post("/influx/discover")
@@ -154,7 +164,14 @@ def sync(start:str=Form(...),end:str=Form(...),measurement:str=Form(...),entity:
 @app.post("/jobs/configure")
 def configure_job(base_url:str=Form(...),database:str=Form(...),username:str=Form(""),password:str=Form("")):
     client=influx_client(base_url,database,username,password)
-    try: jobs.configure(client,base_url,database,username,password)
+    try:
+        saved = jobs.load()
+        base_url = base_url.rstrip("/")
+        if jobs.local_credentials(base_url):
+            username = password = ""
+        elif not username and not password and saved.get("base_url", "").rstrip("/") == base_url and saved.get("database") == database:
+            username, password = saved["username"], saved["password"]
+        jobs.configure(client,base_url,database,username,password)
     except ValueError as e: raise HTTPException(400,str(e))
     except Exception: raise HTTPException(502,"Could not configure historical import")
     return jobs.status()
@@ -167,6 +184,15 @@ def job_status():
 def job_control(enabled:bool=Form(...)):
     try: jobs.enable(enabled)
     except ValueError as e: raise HTTPException(400,str(e))
+    return jobs.status()
+
+
+@app.post("/jobs/repair")
+def job_repair(month: str = Form(...)):
+    try:
+        jobs.queue_repair(month)
+    except ValueError as error:
+        raise HTTPException(400, str(error))
     return jobs.status()
 
 @app.get("/coverage/months")

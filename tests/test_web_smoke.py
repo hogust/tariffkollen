@@ -13,6 +13,57 @@ from fastapi.testclient import TestClient
 
 from tariffkollen import jobs
 from tariffkollen.web import allowed_influx_url, app
+from tariffkollen.influx_settings import configured_credentials
+
+
+def test_influx_credentials_from_options_or_key_file(tmp_path, monkeypatch):
+    monkeypatch.delenv("TARIFFKOLLEN_INFLUX_URL", raising=False)
+    monkeypatch.delenv("TARIFFKOLLEN_INFLUX_KEY_FILE", raising=False)
+    options = tmp_path / "options.json"
+    address = "https://influx.example.invalid:8086"
+    values = {"influx_url": address, "influx_username": "reader", "influx_password": "example"}
+    options.write_text(json.dumps(values))
+    assert configured_credentials(address, lambda: None, options, tmp_path) == ("reader", "example")
+    (tmp_path / "influx.json").write_text(json.dumps({"username": "file-reader", "password": "file-example"}))
+    options.write_text(json.dumps({**values, "influx_key_file": "influx.json"}))
+    assert configured_credentials(address, lambda: None, options, tmp_path) == ("file-reader", "file-example")
+    assert configured_credentials("https://other.example.invalid", lambda: None, options, tmp_path) is None
+
+
+def test_repair_fills_logged_zero_without_replacing_existing_hours(tmp_path, monkeypatch):
+    from tariffkollen.core import Hour
+    from tariffkollen.store import Store
+
+    db_path = tmp_path / "tariffkollen.sqlite"
+    monkeypatch.setenv("TARIFFKOLLEN_DB", str(db_path))
+    start = datetime(2026, 11, 1, tzinfo=timezone.utc)
+    end = start + timedelta(hours=2)
+    jobs.save({"start": start.isoformat(), "cursor": end.isoformat(), "enabled": True,
+               "base_url": "http://example.invalid", "database": "homeassistant",
+               "username": "", "password": "", "state": "waiting"})
+    db = Store(db_path)
+    db.put([Hour(start, 2, "file:grid.csv")])
+    db.close()
+
+    class FakeInflux:
+        def __init__(self, *args):
+            pass
+
+        def samples(self, *args):
+            return [(start + timedelta(minutes=m), 1000) for m in (0, 35, 75, 120)]
+
+    monkeypatch.setattr(jobs, "Influx", FakeInflux)
+    jobs.queue_repair("2026-11")
+    jobs.repair_chunk(jobs.load())
+    status = jobs.status()
+    assert status["repair"]["state"] == "done"
+    assert status["repair"]["recovered"] == 1
+    assert status["cursor"] == end.isoformat()
+    db = Store(db_path)
+    try:
+        assert [row.kwh for row in db.read(start, end)] == [2, 0]
+    finally:
+        db.close()
 
 
 def test_influx_server_precedence_and_existing_job(tmp_path, monkeypatch):

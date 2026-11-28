@@ -13,6 +13,13 @@ class Store:
         with self.db:
             self.db.executemany("INSERT INTO hours VALUES (?,?,?) ON CONFLICT(start,source) DO UPDATE SET kwh=excluded.kwh",
                 [(r.start.isoformat(),r.source,r.kwh) for r in rows])
+    def fill_missing(self, rows):
+        with self.db:
+            result = self.db.executemany(
+                "INSERT INTO hours SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM hours WHERE start = ?)",
+                [(row.start.isoformat(), row.source, row.kwh, row.start.isoformat()) for row in rows],
+            )
+        return result.rowcount
     def read(self, start, end):
         return [Hour(datetime.fromisoformat(t),k,s) for t,s,k in self.db.execute(
             "SELECT start,source,kwh FROM hours WHERE start>=? AND start<? ORDER BY start,source",

@@ -1,5 +1,10 @@
 # Ändringslogg
 
+## 0.1.8
+
+- Läs om saknade timmar för en vald månad med sparad Influx-anslutning.
+- Hantera Influx-inloggning i HA-konfigurationen eller via en lokal JSON-fil.
+
 ## 0.1.7
 
 - Räknar loggade timmar med bekräftat oförändrad Wh-räknare som 0 kWh. Helt tomma timmar förblir markerade som saknade.

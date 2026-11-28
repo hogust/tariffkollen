@@ -1,5 +1,13 @@
 # Tariffkollen
 
+## 0.1.8
+
+Ange `influx_url`, `influx_username` och `influx_password` under **Home Assistant → Appar → Tariffkollen → Konfiguration**. Du kan också lägga en JSON-fil med fälten `username` och `password` i HA:s SSL-mapp och ange enbart filnamnet i `influx_key_file`. Filen har företräde framför de två inloggningsfälten. Det är en fil med Influx-inloggning, och appen läser den via sin skrivskyddade SSL-mapp. Håll filen lokal i HA.
+
+Med den här konfigurationen kan användarnamn och lösenord lämnas tomma i webbformuläret. En befintlig sparad anslutning kan också användas. Starta om appen om HA begär det när du sparar inställningarna.
+
+**Inställningar → Läs om saknade timmar** kompletterar en vald månad med den sparade Influx-anslutningen, även när den ordinarie importen står i `waiting`. Efter omläsningen visar `repair.recovered` hur många nya timmar som sparades.
+
 ## 0.1.7
 
 En loggad timme med bekräftat oförändrad Wh-räknare räknas som 0 kWh. Tidigare underkända timmar behöver läsas om från Influx. Den manuella historikimporten kan läsa om högst sju dagar per anrop.
