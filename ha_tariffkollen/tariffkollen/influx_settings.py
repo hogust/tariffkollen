@@ -8,6 +8,11 @@ def read_options(path=Path("/data/options.json")):
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
 
 
+def configured_database():
+    return (os.environ.get("TARIFFKOLLEN_INFLUX_DATABASE")
+            or read_options().get("influx_database") or "").strip()
+
+
 def configured_credentials(server, read_saved_server, options_path=Path("/data/options.json"),
                            key_directory=Path("/ssl")):
     options = read_options(options_path)

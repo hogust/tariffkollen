@@ -65,6 +65,20 @@ def test_repair_fills_logged_zero_without_replacing_existing_hours(tmp_path, mon
     finally:
         db.close()
 
+    jobs.queue_repair(replace=True)
+    assert jobs.status()["repair"]["scope"] == "history"
+    jobs.repair_chunk(jobs.load())
+    db = Store(db_path)
+    try:
+        observations = db.read(start, end)
+        assert {(row.source, row.kwh) for row in observations} == {
+            ("file:grid.csv", 2), ("influx:homeassistant:Wh:total_import", 0)
+        }
+        assert jobs.status()["repair"]["recovered"] == 0
+        assert jobs.status()["repair"]["recalculated"] == 2
+    finally:
+        db.close()
+
 
 def test_influx_server_precedence_and_existing_job(tmp_path, monkeypatch):
     monkeypatch.setenv("TARIFFKOLLEN_DB", str(tmp_path / "tariffkollen.sqlite"))
@@ -83,6 +97,23 @@ def test_influx_server_precedence_and_existing_job(tmp_path, monkeypatch):
     assert allowed_influx_url(options) == "https://configured.example:8086"
     monkeypatch.setenv("TARIFFKOLLEN_INFLUX_URL", "http://override.example:8086")
     assert allowed_influx_url(options) == "http://override.example:8086"
+
+
+def test_configured_database_is_prefilled_and_used(tmp_path, monkeypatch):
+    from tariffkollen import web
+
+    monkeypatch.setenv("TARIFFKOLLEN_DB", str(tmp_path / "tariffkollen.sqlite"))
+    monkeypatch.setenv("TARIFFKOLLEN_INFLUX_URL", "http://server.example:8086")
+    monkeypatch.setenv("TARIFFKOLLEN_INFLUX_DATABASE", "metrics")
+    monkeypatch.setattr(jobs, "local_credentials", lambda url: ("reader", "test-password"))
+    with TestClient(app) as client:
+        page = client.get("/").text
+        assert 'name="database" value="metrics"' in page
+        assert 'name="base_url" value="http://server.example:8086"' in page
+        assert "test-password" not in page
+    influx = web.influx_client("", "", "", "")
+    assert influx.database == "metrics"
+    assert influx.auth is not None
 
 
 def test_web_startup_and_http(tmp_path, monkeypatch):
