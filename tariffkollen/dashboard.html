@@ -11,8 +11,8 @@
 .tariff-groups{display:flex;gap:1rem;overflow-x:auto;padding:.5rem .2rem 1rem}
 .tariff-group{flex:0 0 10rem;text-align:center}
 .tariff-bars{height:12rem;display:flex;gap:.35rem;align-items:flex-end;border-bottom:1px solid var(--line)}
-.tariff-bar{flex:1;min-width:0;background:#087e83;border-radius:4px 4px 0 0}
-.tariff-bar.pilot{background:#8766b5}.tariff-bar.provisional{opacity:.65}
+.tariff-bar{flex:1;min-width:0;display:flex;flex-direction:column-reverse;overflow:hidden;border-radius:4px 4px 0 0}.tariff-bar span{display:block;flex-shrink:0}.tariff-fixed{background:#8396a9}.tariff-transfer{background:#4a9fc5}.tariff-effect{background:#d6a04c}.tariff-key{display:inline-block;width:.8em;height:.8em;margin:0 .25em 0 .7em}.tariff-plot{display:flex;align-items:flex-start}.tariff-axis{height:12rem;display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:.75rem;padding-right:.5rem;flex-shrink:0}.tariff-groups{flex:1;min-width:0;padding-top:0}.tariff-bars{background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),var(--line) calc(25% - 1px),var(--line) 25%)}
+.tariff-bar.provisional{opacity:.65}
 .tariff-labels{display:grid;grid-template-columns:1fr 1fr;gap:.3rem;font-size:.85rem;margin:.4rem 0}
 .tariff-group button{margin-top:.4rem}
 </style><header>⚡ Tariffkollen</header><main><nav id="nav"></nav>
@@ -125,30 +125,57 @@ function chartValues(data) {
 
 function tariffChart(months, money) {
   const chart = document.getElementById('tariff-chart');
+  chart.replaceChildren();
   const legend = document.createElement('p');
-  legend.textContent = 'Vänster: tidsindelad. Höger: timpris. Staplarna har samma skala. Ljusare färg visar preliminära belopp eller delbelopp.';
+  for (const [kind,label] of [['fixed','Fast avgift'],['transfer','Överföring'],['effect','Effekt']]) {
+    const swatch = document.createElement('span');
+    swatch.className = 'tariff-key tariff-' + kind;
+    legend.append(swatch, label);
+  }
+  const note = document.createElement('p');
+  note.textContent = 'T = tidsindelad, P = timpris. Samma skala (kr inklusive moms). Ljusare staplar är delbelopp eller kostnad hittills; okända komponenter visas inte som noll. Reservpris är ett separat statiskt scenario.';
+  const plot = document.createElement('div');
+  plot.className = 'tariff-plot';
+  const axis = document.createElement('div');
+  axis.className = 'tariff-axis';
   const groups = document.createElement('div');
   groups.className = 'tariff-groups';
-  const maximum = Math.max(1, ...months.flatMap(chartValues).filter(value => value !== null));
+  const rawMax = Math.max(1, ...months.flatMap(chartValues).filter(value => value !== null));
+  const step = Math.max(1, Math.ceil(rawMax / 4 / Math.pow(10, Math.floor(Math.log10(rawMax / 4)))) * Math.pow(10, Math.floor(Math.log10(rawMax / 4))));
+  const maximum = step * 4;
+  for(let i=4;i>=0;i--) { const tick=document.createElement('span');tick.textContent=money.format(i*step);axis.append(tick); }
   for (const data of months) {
     const group = document.createElement('div');
     group.className = 'tariff-group';
     const bars = document.createElement('div');
     bars.className = 'tariff-bars';
-    bars.setAttribute('aria-hidden', 'true');
     const labels = document.createElement('div');
     labels.className = 'tariff-labels';
     chartValues(data).forEach((amount, index) => {
       const model = index ? data.pilot : data;
-      const bar = document.createElement('span');
+      const bar = document.createElement('div');
       const provisional = model?.total_sek == null;
-      bar.className = 'tariff-bar' + (index ? ' pilot' : '') + (provisional ? ' provisional' : '');
+      bar.className = 'tariff-bar' + (provisional ? ' provisional' : '');
       bar.style.height = 100 * Math.max(0, amount ?? 0) / maximum + '%';
-      bars.append(bar);
+      const parts = [['fixed','Fast avgift',model?.fixed_sek],['transfer','Överföring',model?.known_transfer_sek],['effect','Effekt',index ? model?.known_effect_sek : model?.effect_sek]];
+      if (amount !== null) {
+        const sum = parts.reduce((s,p)=>s+Math.max(0,p[2]??0),0);
+        for (const [kind,name,value] of parts) {
+          if (value == null || value <= 0) continue;
+          const segment=document.createElement('span');
+          segment.className='tariff-'+kind;
+          segment.style.height=100*value/(sum||1)+'%';
+          segment.title=name+': '+money.format(value);
+          bar.append(segment);
+        }
+      }
       const label = document.createElement('span');
-      const name = index ? (model?.simulation ? 'Timpris (sim.)' : 'Timpris') : 'Tidsindelad';
+      const name = index ? (['reserve','mixed_reserve'].includes(model?.price_basis) ? 'P (reserv)' : model?.simulation ? 'P (sim.)' : 'P') : 'T';
       label.textContent = name + ': ' + (amount === null ? 'Saknas' : money.format(amount));
       if (amount !== null && provisional) label.textContent += model.period_total_sek == null ? ' (delbelopp)' : ' (hittills)';
+      bar.setAttribute('role','img');
+      bar.setAttribute('aria-label', label.textContent+'; '+parts.map(p=>p[1]+': '+(p[2]==null?'saknas':money.format(p[2]))).join(', '));
+      bars.append(bar);
       labels.append(label);
     });
     const detail = document.createElement('button');
@@ -158,7 +185,8 @@ function tariffChart(months, money) {
     group.append(bars, labels, detail);
     groups.append(group);
   }
-  chart.append(legend, groups);
+  plot.append(axis,groups);
+  chart.append(legend,note,plot);
 }
 
 function showTariffDetails(data, money) {
@@ -186,7 +214,7 @@ function showTariffDetails(data, money) {
   }
   const pilot = data.pilot;
   if (pilot) {
-    lines.push('', pilot.simulation ? 'Timprispilot · simulering före avtalsstart' : 'Timprispilot');
+    lines.push('', pilot.price_basis === 'reserve' ? 'Timprispilot · reservprisscenario (inte historik)' : pilot.price_basis === 'mixed_reserve' ? 'Timprispilot · reservpris och publicerade priser (blandat scenario)' : pilot.simulation ? 'Timprispilot · simulering före avtalsstart' : 'Timprispilot');
     if (pilot.message) {
       lines.push(pilot.message);
     } else {
