@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## Uppdrag och status
-Tariffkollen jämför elnätstariffer, särskilt tidsdifferentierad effektavgift mot timpris. 2026-11-28: krav dokumenterade; ingen implementation eller tester genomförda. Läs README.md och aktuell kod innan arbete.
+Tariffkollen jämför elnätstariffer, särskilt tidsdifferentierad effektavgift mot timpris. 2026-11-28: grundläggande Pythonmoduler implementerade; testresultat ännu ej verifierade. Läs README.md och aktuell kod innan arbete.
 
 ## Arkitektur och krav
 - Separera tariffmotor, datainsamling, persistens och webbgränssnitt. Föreslagen stack Python/pandas/FastAPI/SQLite/Plotly, Docker Compose, HA OS-app med Ingress.
@@ -22,3 +22,6 @@ https://www.goteborgenergi.se/utvecklarportal/oversikt (granskat 2026-11-28). El
 
 ## Arbetsregler
 Inga hemligheter i git; använd .env.example utan credentials och ignorera lokala data. Dokumentera nya beslut och blockerare här. Uppdatera README med faktiska kör- och testkommandon när de finns. Redovisa vilka tester som verkligen körts. Använd inte fiktiva kostnader som verifierade resultat. Förslag till testkommando är pytest, ännu ej konfigurerat. Uppdatera CHANGELOG vid leveranser.
+
+## Implementation status — 2026-11-28
+Core hourly calculations, SQLite alternative-source storage, strict CSV/XLSX import and raw Grid Tariff API client now exist. GitHub Actions runs pytest on pushes; results not yet inspected. Local test instructions: `python -m pip install pytest openpyxl` then `python -m pytest`. These instructions are not yet locally verified. Import requires offset-aware hourly timestamps (naive Excel timestamps currently rejected), and W/kW inputs must be hourly averages. API payloads and tariff rules not yet verified live. Next: InfluxDB adapter with gap detection, price cache, tariff interpretation and web UI. No HA connection tested.
