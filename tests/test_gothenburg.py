@@ -61,9 +61,11 @@ def test_pilot_uses_vat_price_and_ignores_preview():
     assert result["total_sek"] is None
 
 
-def test_history_uses_uat_without_using_2026_reserve_prices():
+def test_history_and_2026_reserve_prices_use_uat():
     assert pilot_price_environment("2025-12") == "uat"
-    assert pilot_price_environment("2026-01") is None
+    assert pilot_price_environment("2026-01") == "uat"
+    assert pilot_price_environment("2026-10") == "uat"
+    assert pilot_price_environment("2026-11") == "production"
     assert pilot_price_environment("2026-12") == "production"
     assert not high_price(datetime.fromisoformat("2024-03-29T12:00+01:00"))
 

@@ -11,6 +11,7 @@ HOLIDAYS = {(1, 1), (1, 6), (12, 24), (12, 25), (12, 26), (12, 31)}
 # March Easter holidays within the supported comparison years.
 MARCH_EASTER_HOLIDAYS = {(2024, 3, 29)}
 SOURCE = "https://www.goteborgenergi.se/privat/elnat/valj-tidsindelad-elnatsavgift"
+UAT_DYNAMIC_START = datetime(2026, 10, 29, tzinfo=NORMAL_TIME)
 
 
 def month_bounds(month):
@@ -72,7 +73,7 @@ def monthly_cost(month, level, observations, cutoff=None):
 
 
 def pilot_price_environment(month):
-    if "2021-09" <= month <= "2025-12":
+    if "2021-09" <= month <= "2026-10":
         return "uat"
     if month in ("2026-11", "2026-12"):
         return "production"
@@ -82,7 +83,7 @@ def pilot_price_environment(month):
 def pilot_cost(api, month, level, observations, cutoff=None):
     environment = pilot_price_environment(month)
     if level not in (6, 10, 14) or environment is None:
-        return {"message": "Simulerade timpriser finns för september 2021–december 2025 samt november 2026. Pilotpriser gäller från december 2026. Välj 6, 10 eller 14 kW."}
+        return {"message": "Välj 6, 10 eller 14 kW för en timprisjämförelse."}
 
     start, end = month_bounds(month)
     period_end = max(start, min(end, cutoff)) if cutoff is not None else end
@@ -134,9 +135,17 @@ def pilot_cost(api, month, level, observations, cutoff=None):
     fixed_sek = sek(fixed["price"]) / 12
     transfer_sek = sum(rows[hour].kwh for hour in hours if hour in rows) * sek(transfer["price"])
     subtotal = round(fixed_sek + transfer_sek + effect, 2) if not missing else None
+    reserve_hours = sum(hour < UAT_DYNAMIC_START for hour in prices) if month.startswith("2026-") and environment == "uat" else 0
+    if month < "2026-01":
+        basis = "historical_simulation"
+    elif environment == "uat":
+        basis = "mixed_uat" if month == "2026-10" else "reserve"
+    else:
+        basis = "before_contract" if month == "2026-11" else "contract"
     return {
         "product": product, "tariff_id": tariff["id"],
         "simulation": month < "2026-12", "price_environment": environment,
+        "price_basis": basis, "reserve_price_hours": reserve_hours,
         "missing_price_hours": sum(hour not in prices for hour in hours),
         "matched_hours": matched,
         "fixed_sek": round(fixed_sek, 2),

@@ -1,5 +1,10 @@
 # Ändringslogg
 
+## 0.1.14
+
+- Visar två staplar per månad där varje stapel delas upp i fast avgift, överföring och effekt.
+- Använder publicerade UAT-priser också för januari–oktober 2026, märkta som reserv- eller testpriser.
+
 ## 0.1.13
 
 - Jämför ett månadsintervall med två kostnadsstaplar per månad på samma skala.

@@ -9,10 +9,12 @@
 .day-grid button{background:var(--bg);color:var(--ink);border:1px solid var(--line);text-align:left;padding:.6rem}
 .day-grid button[aria-pressed="true"]{outline:2px solid var(--accent)}
 .tariff-groups{display:flex;gap:1rem;overflow-x:auto;padding:.5rem .2rem 1rem}
-.tariff-group{flex:0 0 10rem;text-align:center}
+.tariff-group{flex:0 0 11rem;text-align:center}
 .tariff-bars{height:12rem;display:flex;gap:.35rem;align-items:flex-end;border-bottom:1px solid var(--line)}
-.tariff-bar{flex:1;min-width:0;background:#087e83;border-radius:4px 4px 0 0}
-.tariff-bar.pilot{background:#8766b5}.tariff-bar.provisional{opacity:.65}
+.tariff-bar{flex:1;min-width:0;display:flex;flex-direction:column-reverse;overflow:hidden;border-radius:4px 4px 0 0}
+.tariff-bar.provisional{opacity:.65}.tariff-bar span{display:block;flex:none}
+.tariff-legend{display:flex;gap:1rem;flex-wrap:wrap;margin:.8rem 0}
+.tariff-key{display:inline-flex;gap:.4rem;align-items:center}.tariff-key i{display:inline-block;width:.9rem;height:.9rem;border-radius:2px}
 .tariff-labels{display:grid;grid-template-columns:1fr 1fr;gap:.3rem;font-size:.85rem;margin:.4rem 0}
 .tariff-group button{margin-top:.4rem}
 </style><header>⚡ Tariffkollen</header><main><nav id="nav"></nav>
@@ -29,7 +31,7 @@
 </form>
 <div id="tariff-chart" aria-live="polite"></div>
 <pre id="tariff-result" aria-live="polite"></pre>
-<p>För 6, 10 och 14 kW finns simulerade timpriser från hösten 2021 till slutet av 2025 samt för november 2026. Pilotavtalet gäller från december 2026.</p>
+<p>Timpris finns för 6, 10 och 14 kW. Jämförelsen märker simulerade priser och reservpriser före pilotavtalets start i december 2026.</p>
 </section></div>
 <div id="data" hidden><h1>Datakällor</h1><section><h2>Importera timvärden</h2><form action="import" method="post" enctype="multipart/form-data"><label>Fil<input type="file" name="file" accept=".csv,.xlsx" required></label><label>Tidskolumn<input name="timestamp_column" value="time" required></label><label>Värdekolumn<input name="value_column" value="energy" required></label><label>Enhet<select name="unit"><option>kWh</option><option>Wh</option><option>kW</option><option>W</option></select></label><label>CSV-avgränsare<input name="delimiter" value=";" maxlength="1"></label><p class="muted">Tidszon krävs. Effekt måste vara timmedelvärde.</p><button>Importera</button></form></section></div>
 <div id="settings" hidden><h1>Inställningar</h1><section><h2>InfluxDB</h2><p class="muted">Ange servern i appens konfiguration i Home Assistant. En tidigare sparad server visas automatiskt.</p><form action="influx/test" method="post"><label>Server<input name="base_url" value="__INFLUX_SERVER__" required></label><label>Databas<input name="database" value="__INFLUX_DATABASE__" required></label><details><summary>Manuell inloggning (valfritt)</summary><label>Användare<input name="username" autocomplete="username"></label><label>Lösenord<input type="password" name="password" autocomplete="current-password"></label></details><button>Testa anslutning</button><button type="submit" formaction="influx/discover">Hitta sensorer</button><button type="submit" formaction="jobs/configure">Spara och starta automatisk import</button></form><h2>Automatisk import</h2><progress id="jobprogress" max="100" value="0"></progress><pre id="jobstatus"></pre><form action="jobs/control" method="post"><button name="enabled" value="false">Pausa</button> <button name="enabled" value="true">Återuppta</button></form><form action="jobs/repair" method="post"><label>Månad att läsa om<input type="month" name="month"></label><label><input type="checkbox" name="replace" value="true" style="display:inline;width:auto"> Uppdatera även redan sparade Influx-värden</label><button name="scope" value="month">Läs om vald månad</button> <button name="scope" value="history">Läs om hela historiken</button><p class="muted">Använder den sparade anslutningen. Filimporterade värden bevaras.</p></form><p>Manuell import använder inloggningen i HA-konfigurationen eller det sparade jobbet om formulärets inloggningsfält är tomma. Importera högst 7 dagar åt gången.</p><form action="influx/sync" method="post"><label>Mätserie<input name="measurement" value="Wh" required></label><label>Entity ID<input name="entity" value="total_import" required></label><label>Från<input name="start" placeholder="2026-11-01T00:00:00+01:00" required></label><label>Till<input name="end" placeholder="2026-11-02T00:00:00+01:00" required></label><button>Importera historik</button></form></section></div>
@@ -113,40 +115,75 @@ function chartRow(label, bar, value) {
   return row;
 }
 
+const tariffParts = [['Fast avgift', 'fixed'], ['Överföring', 'transfer'], ['Effekt', 'effect']];
+const pilotBasis = {
+  historical_simulation: 'historisk simulering',
+  reserve: 'reservpriser (UAT)',
+  mixed_uat: 'reserv- och testpriser (UAT)',
+  before_contract: 'simulering före avtalsstart',
+};
+
 function chartValues(data) {
   if (!data.expected_hours) return [null, null];
   const pilot = data.pilot;
-  const known = (model, effect) => model.fixed_sek + model.known_transfer_sek + (effect ?? 0);
+  const parts = (model, effect) => [model.fixed_sek, model.known_transfer_sek, effect];
   return [
-    data.period_total_sek ?? known(data, data.effect_sek),
-    pilot && !pilot.message ? pilot.period_total_sek ?? known(pilot, pilot.known_effect_sek) : null,
+    parts(data, data.effect_sek),
+    pilot && !pilot.message ? parts(pilot, pilot.known_effect_sek) : null,
   ];
 }
+
+const sumParts = parts => parts.reduce((total, amount) => total + (amount ?? 0), 0);
 
 function tariffChart(months, money) {
   const chart = document.getElementById('tariff-chart');
   const legend = document.createElement('p');
-  legend.textContent = 'Vänster: tidsindelad. Höger: timpris. Staplarna har samma skala. Ljusare färg visar preliminära belopp eller delbelopp.';
+  legend.textContent = 'Vänster: tidsindelad. Höger: timpris. Samma skala för alla månader. Ljusare färg visar preliminära belopp eller delbelopp.';
+  const keys = document.createElement('div');
+  keys.className = 'tariff-legend';
+  for (const [name, kind] of tariffParts) {
+    const key = document.createElement('span');
+    key.className = 'tariff-key';
+    const swatch = document.createElement('i');
+    swatch.className = kind;
+    swatch.setAttribute('aria-hidden', 'true');
+    key.append(swatch, name);
+    keys.append(key);
+  }
   const groups = document.createElement('div');
   groups.className = 'tariff-groups';
-  const maximum = Math.max(1, ...months.flatMap(chartValues).filter(value => value !== null));
+  const maximum = Math.max(1, ...months.flatMap(chartValues).filter(Boolean).map(sumParts));
   for (const data of months) {
     const group = document.createElement('div');
     group.className = 'tariff-group';
     const bars = document.createElement('div');
     bars.className = 'tariff-bars';
-    bars.setAttribute('aria-hidden', 'true');
     const labels = document.createElement('div');
     labels.className = 'tariff-labels';
-    chartValues(data).forEach((amount, index) => {
+    chartValues(data).forEach((parts, index) => {
       const model = index ? data.pilot : data;
-      const bar = document.createElement('span');
+      const bar = document.createElement('div');
       const provisional = model?.total_sek == null;
-      bar.className = 'tariff-bar' + (index ? ' pilot' : '') + (provisional ? ' provisional' : '');
+      const amount = parts ? model.period_total_sek ?? sumParts(parts) : null;
+      bar.className = 'tariff-bar' + (provisional ? ' provisional' : '');
       bar.style.height = 100 * Math.max(0, amount ?? 0) / maximum + '%';
+      const name = index ? 'Timpris' : 'Tidsindelad';
+      if (parts) {
+        const summary = tariffParts.map(([label], i) => label + ': ' + (parts[i] === null ? 'saknas' : money.format(parts[i]))).join('. ');
+        bar.setAttribute('role', 'img');
+        bar.setAttribute('aria-label', name + '. ' + summary);
+        bar.title = summary;
+        for (const [i, [, kind]] of tariffParts.entries()) {
+          const segment = document.createElement('span');
+          segment.className = kind;
+          segment.style.height = 100 * Math.max(0, parts[i] ?? 0) / Math.max(.01, sumParts(parts)) + '%';
+          bar.append(segment);
+        }
+      } else {
+        bar.setAttribute('aria-hidden', 'true');
+      }
       bars.append(bar);
       const label = document.createElement('span');
-      const name = index ? (model?.simulation ? 'Timpris (sim.)' : 'Timpris') : 'Tidsindelad';
       label.textContent = name + ': ' + (amount === null ? 'Saknas' : money.format(amount));
       if (amount !== null && provisional) label.textContent += model.period_total_sek == null ? ' (delbelopp)' : ' (hittills)';
       labels.append(label);
@@ -156,9 +193,14 @@ function tariffChart(months, money) {
     detail.textContent = data.month;
     detail.onclick = () => showTariffDetails(data, money);
     group.append(bars, labels, detail);
+    if (pilotBasis[data.pilot?.price_basis]) {
+      const note = document.createElement('div');
+      note.textContent = pilotBasis[data.pilot.price_basis];
+      group.append(note);
+    }
     groups.append(group);
   }
-  chart.append(legend, groups);
+  chart.append(legend, keys, groups);
 }
 
 function showTariffDetails(data, money) {
@@ -186,7 +228,7 @@ function showTariffDetails(data, money) {
   }
   const pilot = data.pilot;
   if (pilot) {
-    lines.push('', pilot.simulation ? 'Timprispilot · simulering före avtalsstart' : 'Timprispilot');
+    lines.push('', pilotBasis[pilot.price_basis] ? 'Timprispilot · ' + pilotBasis[pilot.price_basis] : 'Timprispilot');
     if (pilot.message) {
       lines.push(pilot.message);
     } else {
@@ -202,6 +244,7 @@ function showTariffDetails(data, money) {
       if (data.pilot_difference_sek !== undefined) {
         lines.push(`Skillnad ${data.remaining_hours ? 'hittills' : 'för månaden'}: ${money.format(data.pilot_difference_sek)}`);
       }
+      if (pilot.reserve_price_hours) lines.push(`Timmar med reservpris: ${pilot.reserve_price_hours}`);
     }
   }
   document.getElementById('tariff-result').textContent = lines.join('\n');
