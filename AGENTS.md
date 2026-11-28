@@ -5,7 +5,7 @@
 1. Utgå från aktuell `main` och skapa en separat arbetsgren för varje ändring.
 2. Gör lokala kontroller, publicera arbetsgrenen och öppna en PR mot `main`. Även dokumentation och versionshöjningar går via PR. Skicka inga ändringar direkt till `main`.
 3. Beskriv vad som ändrats, vilka tester som faktiskt körts och vad som återstår att verifiera. Länka till PR:n i överlämningen.
-4. Kontrollera GitHub Actions. En PR är redo att slås ihop när relevanta kontroller passerar och den har granskats. Slå bara ihop PR:n på användarens begäran. En versionshöjning blir tillgänglig från appförrådet när den har landat på `main`.
+4. Kontrollera GitHub Actions. En PR är redo att slås ihop när relevanta kontroller passerar och den har granskats. Slå ihop PR:n när arbetet är klart och relevanta kontroller är gröna. Användarens godkännande gäller löpande, så en separat fråga behövs bara om användaren uttryckligen vill avvakta. En versionshöjning blir tillgänglig från appförrådet när den har landat på `main`.
 
 README beskriver installation och användning. AGENTS innehåller utvecklingsregler, beslut och aktuell överlämning. Versionshistorik förs i CHANGELOG.
 
