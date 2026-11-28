@@ -292,3 +292,33 @@ def tariff_month(month: str, level: int, compare: bool = False):
         if result["period_total_sek"] is not None and pilot.get("period_total_sek") is not None:
             result["pilot_difference_sek"] = round(pilot["period_total_sek"] - result["period_total_sek"], 2)
     return result
+
+
+@app.get("/history/export")
+def history_export():
+    from fastapi.responses import Response
+    from .history_transfer import export_history
+    db=store()
+    try:
+        data=export_history(db)
+    except ValueError as e:
+        raise HTTPException(400,str(e)) from None
+    finally:
+        db.close()
+    return Response(data,media_type="application/json",headers={"Content-Disposition":"attachment; filename=tariffkollen-historik.json","Cache-Control":"no-store"})
+
+@app.post("/history/import")
+async def history_import(file:UploadFile=File(...)):
+    from .history_transfer import import_history, MAX_BYTES
+    from starlette.concurrency import run_in_threadpool
+    data=await file.read(MAX_BYTES+1)
+    if len(data)>MAX_BYTES:
+        raise HTTPException(413,"Historikfilen är för stor.")
+    def load():
+        db=store()
+        try: return import_history(db,data)
+        finally: db.close()
+    try:
+        return await run_in_threadpool(load)
+    except (ValueError,TypeError,OverflowError,RecursionError):
+        raise HTTPException(400,"Ogiltig historikfil eller motstridiga dubbletter.") from None

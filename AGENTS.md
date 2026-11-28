@@ -46,3 +46,7 @@ README beskriver installation och användning. AGENTS innehåller utvecklingsreg
 - Verifiera 0.1.8 i riktig HA med inloggning via konfiguration eller fil. Läs om november och kontrollera antal återställda timmar, paus och sparad position efter omstart.
 - Granska kvarvarande luckor och reset mot Influx-rådata. Kontrollera TLS-transporten i HA. Jämför gärna en hel månads timvärden med HA Energy och nätägarens debiteringsvärden.
 - Förbättra spårbarheten för importerade och interpolerade värden. Prisversionshistorik, beständig priscache och bredare historiskt tariffstöd återstår.
+
+## Flytta energihistorik
+
+Under Datakällor: exportera historik till en lokal JSON-fil och importera i den andra appen. Bevarar UTC-timmar och käll-ID, ingen jobbstatus eller inloggning. Befintliga observationer med samma tid/källa skrivs aldrig över; avvikelser räknas. Gräns 32 MiB/250 000 observationer. Filen innehåller privata mätvärden och ska hållas utanför GitHub. Dev är verifierad att starta enligt användaren. Importera innan full Influx-import. Nya tester tillagda; CI och HA-test återstår.

@@ -1,5 +1,9 @@
 # Ändringslogg
 
+## 0.1.13.1
+
+- Export och import av timobservationer med källor, utan inloggning eller jobbstatus. Befintliga värden skrivs inte över.
+
 ## 0.1.13
 
 - Jämför ett månadsintervall med två kostnadsstaplar per månad på samma skala.
