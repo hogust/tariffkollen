@@ -43,3 +43,7 @@ Kör `docker compose up --build` i repot och öppna [http://localhost:8000](http
 - [Versionshistorik](CHANGELOG.md)
 - [Utvecklingsregler och projektöverlämning](AGENTS.md)
 - [Göteborg Energis API och prishistorik](https://www.goteborgenergi.se/utvecklarportal/prishistorik)
+
+## Flytta energihistorik
+
+Under Datakällor: exportera historik till en lokal JSON-fil och importera i den andra appen. Bevarar UTC-timmar och käll-ID, ingen jobbstatus eller inloggning. Befintliga observationer med samma tid/källa skrivs aldrig över; avvikelser räknas. Gräns 32 MiB/250 000 observationer. Filen innehåller privata mätvärden och ska hållas utanför GitHub. Dev är verifierad att starta enligt användaren. Importera innan full Influx-import. Nya tester tillagda; CI och HA-test återstår.
