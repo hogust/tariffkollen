@@ -17,19 +17,7 @@ def store():
 
 @app.get("/",response_class=HTMLResponse)
 def home():
-    return """<!doctype html><html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Tariffkollen</title>
-<style>body{font:16px system-ui;max-width:850px;margin:2rem auto;padding:1rem}section{border:1px solid #aaa;border-radius:12px;padding:1rem;margin:1rem 0}label{display:block;margin:.7rem 0}input,select,button{font:inherit;padding:.4rem}small{color:#777}</style>
-<h1>Tariffkollen</h1><p>Utvecklingsversion – datainsamling och datakvalitet.</p>
-<section><h2>Importera timvärden</h2><form action="import" method="post" enctype="multipart/form-data">
-<label>Fil <input type="file" name="file" accept=".csv,.xlsx" required></label>
-<label>Tidskolumn <input name="timestamp_column" value="time" required></label>
-<label>Värdekolumn <input name="value_column" value="energy" required></label>
-<label>Enhet <select name="unit"><option>kWh</option><option>Wh</option><option>kW</option><option>W</option></select></label>
-<label>CSV-avgränsare <input name="delimiter" value=";" maxlength="1"></label>
-<p><small>Tidsstämplar måste innehålla tidszon. Effektvärden måste vara timmedelvärden.</small></p><button>Importera</button></form></section>
-<section><h2>Datatäckning</h2><form action="coverage" method="get">
-<label>Från (inklusive) <input name="start" placeholder="2025-01-01T00:00:00+01:00" required></label>
-<label>Till (exklusive) <input name="end" placeholder="2025-02-01T00:00:00+01:00" required></label><button>Analysera</button></form></section></html>"""
+    return Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
 
 @app.post("/import")
 async def upload(file:UploadFile=File(...),timestamp_column:str=Form(...),value_column:str=Form(...),unit:str=Form("kWh"),delimiter:str=Form(";")):
@@ -68,3 +56,17 @@ def coverage(start:str,end:str):
         return {"expected_hours":total,"available_hours":len(merged),"coverage":len(merged)/total if total else None,"missing_hours":missing,"conflicts":conflicts,"known_kwh":sum(r.kwh for r in merged.values())}
     except (ValueError,TypeError) as e:
         raise HTTPException(400,str(e))
+
+
+@app.post("/influx/test")
+def influx_test(base_url:str=Form(...),database:str=Form(...),username:str=Form(""),password:str=Form("")):
+    from .influx import Influx
+    from urllib.parse import urlsplit
+    allowed=os.environ.get("TARIFFKOLLEN_INFLUX_URL","http://a0d7b954-influxdb:8086").rstrip("/")
+    if base_url.rstrip("/") != allowed:
+        raise HTTPException(400,"Server must match TARIFFKOLLEN_INFLUX_URL")
+    try:
+        client=Influx(allowed,database,username or None,password)
+        return {"connected":True,"measurements":client.measurements()}
+    except Exception:
+        raise HTTPException(502,"InfluxDB connection failed; check network and credentials")
