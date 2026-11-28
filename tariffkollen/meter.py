@@ -7,6 +7,7 @@ from .core import Hour, expected_hours
 # Flat counters may need observations outside the chunk to establish its edges.
 # This fetch window does not extend the interpolation limit for changing values.
 COUNTER_CONTEXT = timedelta(days=1)
+MAX_EVENT_HOUR_KWH = 20
 
 def counter_hours(samples, start, end, max_gap=timedelta(minutes=10), source="influx",
                   change_only=False):
@@ -38,12 +39,25 @@ def counter_hours(samples, start, end, max_gap=timedelta(minutes=10), source="in
     for a in expected_hours(start,end):
         b = a+timedelta(hours=1)
         first, last = bisect_left(ts, a), bisect_left(ts, b)
-        if first == last:
-            if (change_only and 0 < first < len(ts)
-                    and ts[first] - ts[first - 1] <= COUNTER_CONTEXT
-                    and data[ts[first - 1]] == data[ts[first]]):
-                rows.append(Hour(a, 0, source))
+        if change_only:
+            # A change at the hour boundary belongs to the new hour.
+            if first == 0 or last == len(ts):
+                gaps[a] = "missing_boundary"
                 continue
+            adjacent = range(first, last + 1)
+            if any(ts[i] - ts[i - 1] > COUNTER_CONTEXT for i in adjacent):
+                gaps[a] = "event_logging_gap"
+                continue
+            if any(data[ts[i]] < data[ts[i - 1]] for i in adjacent):
+                gaps[a] = "counter_decreased"
+                continue
+            energy = (data[ts[last - 1]] - data[ts[first - 1]]) / 1000
+            if energy > MAX_EVENT_HOUR_KWH:
+                gaps[a] = "hour_above_20_kw"
+                continue
+            rows.append(Hour(a, energy, source))
+            continue
+        if first == last:
             gaps[a] = "missing_samples"
             continue
         x,y = boundary(a),boundary(b)

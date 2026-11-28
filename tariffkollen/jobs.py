@@ -105,6 +105,9 @@ def repair_chunk(snapshot):
                 recovered = db.fill_missing(rows)
                 if repair.get("replace"):
                     db.put(rows)
+                    db.remove_observations(
+                        [hour for hour, reason in gaps.items() if reason == "hour_above_20_kw"], source
+                    )
                 covered = {row.start for row in db.read(start, end)}
             finally:
                 db.close()

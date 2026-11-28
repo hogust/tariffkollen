@@ -24,5 +24,9 @@ class Store:
         return [Hour(datetime.fromisoformat(t),k,s) for t,s,k in self.db.execute(
             "SELECT start,source,kwh FROM hours WHERE start>=? AND start<? ORDER BY start,source",
             (hour_key(start).isoformat(),hour_key(end).isoformat()))]
+    def remove_observations(self, hours, source):
+        with self.db:
+            self.db.executemany("DELETE FROM hours WHERE start = ? AND source = ?",
+                                [(hour_key(hour).isoformat(), source) for hour in hours])
     def close(self):
         self.db.close()

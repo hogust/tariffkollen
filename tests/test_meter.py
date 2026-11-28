@@ -31,7 +31,7 @@ def test_logged_changing_counter_cannot_allocate_energy_across_a_long_gap():
     assert gaps == {t: "changing_counter_gap"}
 
 
-def test_change_only_counter_requires_equal_nearby_flanks():
+def test_change_only_counter_accepts_sparse_hours_and_rejects_unbounded_gaps():
     t = datetime(2026, 11, 3, 10, tzinfo=timezone.utc)
     end = t + timedelta(hours=1)
     before = t - timedelta(minutes=15)
@@ -39,6 +39,19 @@ def test_change_only_counter_requires_equal_nearby_flanks():
     rows, gaps = counter_hours([(before, 5000), (after, 5000)], t, end, change_only=True)
     assert [row.kwh for row in rows] == [0]
     assert not gaps
-    for samples in ([(before, 5000), (after, 5001)], [(before, 5000)],
-                    [(before - timedelta(days=1), 5000), (after, 5000)]):
-        assert counter_hours(samples, t, end, change_only=True)[1] == {t: "missing_samples"}
+    rows, gaps = counter_hours([(before, 5000), (after, 5001)], t, end, change_only=True)
+    assert [row.kwh for row in rows] == [0]
+    assert not gaps
+    assert counter_hours([(before, 5000)], t, end, change_only=True)[1] == {t: "missing_boundary"}
+    samples = [(before - timedelta(days=1), 5000), (after, 5000)]
+    assert counter_hours(samples, t, end, change_only=True)[1] == {t: "event_logging_gap"}
+
+
+def test_event_delta_belongs_to_recorded_hour_and_outlier_is_flagged():
+    t = datetime(2026, 11, 3, 10, tzinfo=timezone.utc)
+    end = t + timedelta(hours=3)
+    samples = [(t - timedelta(minutes=15), 5000), (t + timedelta(hours=1), 25000),
+               (t + timedelta(hours=2, minutes=20), 45001), (end, 45001)]
+    rows, gaps = counter_hours(samples, t, end, change_only=True)
+    assert [(row.start, row.kwh) for row in rows] == [(t, 0), (t + timedelta(hours=1), 20)]
+    assert gaps == {t + timedelta(hours=2): "hour_above_20_kw"}
