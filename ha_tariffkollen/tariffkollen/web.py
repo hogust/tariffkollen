@@ -70,3 +70,50 @@ def influx_test(base_url:str=Form(...),database:str=Form(...),username:str=Form(
         return {"connected":True,"measurements":client.measurements()}
     except Exception:
         raise HTTPException(502,"InfluxDB connection failed; check network and credentials")
+
+
+def influx_client(base_url,database,username,password):
+    from .influx import Influx
+    allowed=os.environ.get("TARIFFKOLLEN_INFLUX_URL","http://a0d7b954-influxdb:8086").rstrip("/")
+    if base_url.rstrip("/") != allowed:
+        raise HTTPException(400,"Server must match TARIFFKOLLEN_INFLUX_URL")
+    return Influx(allowed,database,username or None,password)
+
+@app.post("/influx/discover")
+def discover(base_url:str=Form(...),database:str=Form(...),username:str=Form(""),password:str=Form("")):
+    client=influx_client(base_url,database,username,password)
+    try:
+        from .influx import identifier, literal
+        found=[]
+        for row in client.measurements():
+            measurement=row["name"]
+            for entity in ("total_import","sensor.total_import","aktuellt_natutbyte","sensor.aktuellt_natutbyte"):
+                tags=client._query(f"SHOW TAG VALUES FROM {identifier(measurement)} WITH KEY = \"entity_id\" WHERE entity_id = {literal(entity)}")
+                if tags:
+                    found.append({"measurement":measurement,"entity":entity,"bounds":client.bounds(measurement,entity)})
+        return {"sensors":found}
+    except Exception:
+        raise HTTPException(502,"Sensor discovery failed")
+
+@app.post("/influx/sync")
+def sync(start:str=Form(...),end:str=Form(...),measurement:str=Form(...),entity:str=Form(...),base_url:str=Form(...),database:str=Form(...),username:str=Form(""),password:str=Form("")):
+    from datetime import timedelta, timezone
+    from .meter import counter_hours
+    from .core import hour_key
+    client=influx_client(base_url,database,username,password)
+    try:
+        a,b=hour_key(datetime.fromisoformat(start)),hour_key(datetime.fromisoformat(end))
+        if not a<b<=datetime.now(timezone.utc) or b-a>timedelta(days=7):
+            raise ValueError("Select a completed interval of at most 7 days")
+        if entity not in ("total_import","sensor.total_import"):
+            raise ValueError("Only cumulative total_import in Wh is supported")
+        samples=client.samples(measurement,entity,a-timedelta(minutes=10),b+timedelta(minutes=10))
+        rows,gaps=counter_hours(samples,a,b,source=f"influx:{database}:{measurement}:{entity}")
+        s=store()
+        try: s.put(rows)
+        finally: s.close()
+        return {"samples":len(samples),"imported_hours":len(rows),"missing_hours":len(gaps),"known_kwh":sum(r.kwh for r in rows),"gaps":[{"hour":t.isoformat(),"reason":reason} for t,reason in gaps.items()]}
+    except ValueError as e:
+        raise HTTPException(400,str(e))
+    except Exception:
+        raise HTTPException(502,"Historical import failed")
