@@ -1,5 +1,9 @@
 # Tariffkollen
 
+## 0.1.7
+
+En loggad timme med bekräftat oförändrad Wh-räknare räknas som 0 kWh. Tidigare underkända timmar behöver läsas om från Influx. Den manuella historikimporten kan läsa om högst sju dagar per anrop.
+
 ## 0.1.6
 
 **Historik** visar staplar för månadstäckning. Välj en månad för att se täckning per dag och klicka på en dag för att se saknade timmar och källkonflikter. Klassificeringen visar status i den lokala databasen. Råvärdenas samplingsglapp och mätarreset granskas separat.

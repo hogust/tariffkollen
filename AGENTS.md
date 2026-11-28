@@ -1,5 +1,9 @@
 # AGENTS.md
 
+## Loggade nolltimmar i 0.1.7
+
+- Loggade timmar med oförändrad Wh-räknare sparas som 0 kWh när timmens båda gränser kan fastställas, även om det är mer än tio minuter mellan lika värden. En hel timme utan mätpunkt kan inte bekräftas som noll. Tiominutersgränsen gäller fortfarande där räknaren ändras och en lucka gör timfördelningen osäker. Befintliga luckor behöver läsas om från Influx för att räknas med den nya regeln. Regressionsprov täcker loggad noll, tom timme och ändrad räknare över ett långt glapp.
+
 ## Grafer och historisk simulering i 0.1.6
 
 - Historik visar månadstäckning och timstatus per vald lokal dag med UTC-offset vid sommartidsbyten. Timstatus anger lagrat värde, saknat värde eller källkonflikt. Rådataanalys av orsaken till luckorna återstår.

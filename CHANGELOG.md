@@ -1,5 +1,10 @@
 # Ändringslogg
 
+## 0.1.7
+
+- Räknar loggade timmar med bekräftat oförändrad Wh-räknare som 0 kWh. Helt tomma timmar förblir markerade som saknade.
+- Tidigare underkända timmar kan räknas om via manuell historikimport.
+
 ## 0.1.6
 
 - Visar månadstäckning som staplar och saknade timmar eller källkonflikter per dag.

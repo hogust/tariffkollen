@@ -5,7 +5,7 @@ from math import isfinite
 from .core import Hour, expected_hours
 
 def counter_hours(samples, start, end, max_gap=timedelta(minutes=10), source="influx"):
-    """Interpolate boundaries only across short gaps; reject resets and long gaps."""
+    """Bound changing counters conservatively and retain logged flat intervals."""
     if max_gap <= timedelta(0):
         raise ValueError("max_gap must be positive")
     data = {}
@@ -24,19 +24,27 @@ def counter_hours(samples, start, end, max_gap=timedelta(minutes=10), source="in
         if i == 0 or i == len(ts):
             return None
         a,b = ts[i-1],ts[i]
+        if data[a] == data[b]:
+            return data[a]
         if b-a > max_gap or data[b] < data[a]:
             return None
         return data[a]+(data[b]-data[a])*(t-a)/(b-a)
     rows, gaps = [], {}
     for a in expected_hours(start,end):
         b = a+timedelta(hours=1)
+        first, last = bisect_left(ts, a), bisect_left(ts, b)
         x,y = boundary(a),boundary(b)
         if x is None or y is None:
             gaps[a]="missing_boundary"
             continue
-        interior = [(t,data[t]) for t in ts[bisect_left(ts,a):bisect_left(ts,b)] if t>a]
+        interior = [(t,data[t]) for t in ts[first:last] if t>a]
         points = [(a,x),*interior,(b,y)]
-        if any(v2<v1 or t2-t1>max_gap for (t1,v1),(t2,v2) in zip(points,points[1:])):
+        if x == y and first == last:
+            # Matching readings on either side alone do not prove logging in this hour.
+            gaps[a] = "missing_samples"
+            continue
+        if any(v2 < v1 or (v2 > v1 and t2-t1 > max_gap)
+               for (t1,v1),(t2,v2) in zip(points,points[1:])):
             gaps[a]="reset_or_gap"
             continue
         rows.append(Hour(a,(y-x)/1000,source))
