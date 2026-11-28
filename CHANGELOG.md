@@ -1,5 +1,9 @@
 # Ändringslogg
 
+## 0.1.12
+
+- Ändringsloggning räknar en ökning till timmen där det nya värdet registrerades och flaggar timmar över 20 kWh.
+
 ## 0.1.11
 
 - Stöd för Influx-serier som loggar vid ändring. Med `influx_change_only` kan en tom timme räknas som 0 kWh om lika mätvärden omsluter timmen inom ett dygn.

@@ -18,7 +18,7 @@ README beskriver installation och användning. AGENTS innehåller utvecklingsreg
 
 ## Datakällor och import
 
-- Opt-in `influx_change_only` tillåter noll för en timme utan punkt när närmaste omslutande råvärden är lika och ligger högst ett dygn isär. Fall där flankerna skiljer sig eller saknas förblir osäkra. Manuell historikimport visar flankerna och antalet råpunkter per lucka för lokal felsökning.
+- Opt-in `influx_change_only` bokför ökningar i timmen där det nya räknarvärdet loggas. Tomma timmar kan bli noll när de omsluts av mätpunkter högst ett dygn isär. Reset, längre avbrott och timmar över 20 kWh flaggas. Omläsning med ersättning tar bort tidigare Influx-rader som nu flaggas över 20 kWh. Manuell historikimport visar flankerna för lokal felsökning.
 
 - InfluxDB 1.x läses via InfluxQL. Primär mätserie är `Wh/total_import`. Teckenkonventionen för `W/aktuellt_natutbyte` är ännu inte verifierad.
 - Lagra timnycklar i UTC. Historikvyn använder Europe/Stockholm med UTC-förskjutning för att skilja de dubbla timmarna på hösten. Den tidsindelade tariffens kalender använder fast svensk normaltid enligt nätägaren.
