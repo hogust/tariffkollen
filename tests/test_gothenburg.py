@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from tariffkollen.core import Hour, expected_hours
-from tariffkollen.gothenburg import high_price, month_bounds, monthly_cost, pilot_cost
+from tariffkollen.gothenburg import high_price, month_bounds, monthly_cost, pilot_cost, pilot_price_environment
 
 
 def test_high_price_uses_normal_time_and_holidays():
@@ -59,3 +59,10 @@ def test_pilot_uses_vat_price_and_ignores_preview():
     assert result["known_transfer_sek"] == 0.24
     assert result["known_effect_sek"] == 2
     assert result["total_sek"] is None
+
+
+def test_history_uses_uat_without_using_2026_reserve_prices():
+    assert pilot_price_environment("2025-12") == "uat"
+    assert pilot_price_environment("2026-01") is None
+    assert pilot_price_environment("2026-12") == "production"
+    assert not high_price(datetime.fromisoformat("2024-03-29T12:00+01:00"))

@@ -1,5 +1,11 @@
 # Ändringslogg
 
+## 0.1.6
+
+- Visar månadstäckning som staplar och saknade timmar eller källkonflikter per dag.
+- Visar tariffavgifterna sida vid sida och kompletta månadstotaler när underlaget räcker.
+- Hämtar historiska simulerade timpriser från UAT för 2021–2025. Tidsindelad avgift beräknas med 2026 års prislista som referens.
+
 ## 0.1.5
 
 - Ny tariffvy för Göteborg Energi Elnäts tidsindelade villatariff och timprispilot. November 2026 visas som simulering före pilotavtalets start.

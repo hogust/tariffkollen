@@ -1,5 +1,11 @@
 # Tariffkollen
 
+## 0.1.6
+
+**Historik** visar staplar för månadstäckning. Välj en månad för att se täckning per dag och klicka på en dag för att se saknade timmar och källkonflikter. Klassificeringen visar status i den lokala databasen. Råvärdenas samplingsglapp och mätarreset granskas separat.
+
+**Tariffer** visar staplar för varje avgift och en jämförelse av kompletta månadstotaler när underlaget räcker. Historiska månader från hösten 2021 till slutet av 2025 använder simulerade timpriser från Göteborg Energis UAT. Den tidsindelade jämförelsen använder 2026 års prislista som referens även för äldre månader. Januari–oktober 2026 saknar pilotjämförelse i appen. November 2026 är en simulering med publicerade produktionspriser före avtalsstart.
+
 ## 0.1.5
 
 Ange InfluxDB-serverns URL under **Home Assistant → Appar → Tariffkollen → Konfiguration**, i fältet `influx_url`. En befintlig installation använder annars adressen i sitt sparade importjobb. Fristående installationer kan använda `TARIFFKOLLEN_INFLUX_URL`. Om du byter server för ett pågående importjobb behöver du pausa jobbet och spara anslutningen på nytt i Tariffkollen.

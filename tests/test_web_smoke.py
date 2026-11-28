@@ -44,7 +44,11 @@ def test_web_startup_and_http(tmp_path, monkeypatch):
         tariff = client.get("/tariffs/month", params={"month": "2026-11", "level": 6})
         assert tariff.status_code == 200
         assert tariff.json()["total_sek"] is None
-        assert client.get("/tariffs/month", params={"month": "2025-11", "level": 6}).status_code == 400
+        assert client.get("/tariffs/month", params={"month": "2020-11", "level": 6}).status_code == 400
+        days = client.get("/coverage/days", params={"month": "2025-10"}).json()
+        changeover = next(day for day in days if day["date"] == "2025-10-26")
+        assert len(changeover["hours"]) == 25
+        assert [hour["hour"][-6:] for hour in changeover["hours"] if "T02:" in hour["hour"]] == ["+02:00", "+01:00"]
         assert client.get("/coverage", params={"start": "2026-11-01T00:00:00+01:00", "end": "2026-11-02T00:00:00+01:00"}).json()["expected_hours"] == 24
         assert client.post("/jobs/control", data={"enabled": "true"}).status_code == 400
 

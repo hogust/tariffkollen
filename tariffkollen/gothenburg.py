@@ -7,14 +7,16 @@ from .core import daily_peak_average, dynamic_cost, expected_hours, hour_key, me
 NORMAL_TIME = timezone(timedelta(hours=1))
 FIXED_SEK = {6: 200, 10: 240, 14: 370, 43: 990}
 # Good Friday and Easter Monday, plus the fixed exclusions in the tariff.
-HOLIDAYS = {(1, 1), (1, 6), (4, 3), (4, 6), (12, 24), (12, 25), (12, 26), (12, 31)}
+HOLIDAYS = {(1, 1), (1, 6), (12, 24), (12, 25), (12, 26), (12, 31)}
+# March Easter holidays within the supported comparison years.
+MARCH_EASTER_HOLIDAYS = {(2024, 3, 29)}
 SOURCE = "https://www.goteborgenergi.se/privat/elnat/valj-tidsindelad-elnatsavgift"
 
 
 def month_bounds(month):
     start = datetime.strptime(month, "%Y-%m").replace(tzinfo=NORMAL_TIME)
-    if start.strftime("%Y-%m") != month or start.year != 2026:
-        raise ValueError("Välj en månad under 2026.")
+    if start.strftime("%Y-%m") != month or not "2021-09" <= month <= "2026-12":
+        raise ValueError("Välj en månad från september 2021 till december 2026.")
     end = start.replace(year=start.year + (start.month == 12), month=start.month % 12 + 1)
     return start, end
 
@@ -22,7 +24,9 @@ def month_bounds(month):
 def high_price(hour):
     local = hour.astimezone(NORMAL_TIME)
     return (local.month in (11, 12, 1, 2, 3) and local.weekday() < 5
-            and (local.month, local.day) not in HOLIDAYS and 7 <= local.hour < 20)
+            and (local.month, local.day) not in HOLIDAYS
+            and (local.year, local.month, local.day) not in MARCH_EASTER_HOLIDAYS
+            and 7 <= local.hour < 20)
 
 
 def monthly_rows(observations):
@@ -60,9 +64,18 @@ def monthly_cost(month, level, observations):
     }
 
 
+def pilot_price_environment(month):
+    if "2021-09" <= month <= "2025-12":
+        return "uat"
+    if month in ("2026-11", "2026-12"):
+        return "production"
+    return None
+
+
 def pilot_cost(api, month, level, observations):
-    if level not in (6, 10, 14) or month not in ("2026-11", "2026-12"):
-        return {"message": "Pilotjämförelse är tillgänglig för 6, 10 och 14 kW i november och december 2026."}
+    environment = pilot_price_environment(month)
+    if level not in (6, 10, 14) or environment is None:
+        return {"message": "Simulerade timpriser finns för september 2021–december 2025 samt november 2026. Pilotpriser gäller från december 2026. Välj 6, 10 eller 14 kW."}
 
     start, end = month_bounds(month)
     product = f"GN{level}KWST"
@@ -112,7 +125,7 @@ def pilot_cost(api, month, level, observations):
     transfer_sek = sum(row.kwh for row in rows.values()) * sek(transfer["price"])
     return {
         "product": product, "tariff_id": tariff["id"],
-        "simulation": month == "2026-11",
+        "simulation": month < "2026-12", "price_environment": environment,
         "missing_price_hours": sum(hour not in prices for hour in hours),
         "matched_hours": matched,
         "fixed_sek": round(fixed_sek, 2),

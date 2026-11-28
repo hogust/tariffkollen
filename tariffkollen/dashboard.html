@@ -2,31 +2,151 @@
 <style>
 :root{color-scheme:light dark;--bg:#f1f5f9;--panel:#fff;--ink:#172b40;--muted:#60748a;--line:#dce4ec;--accent:#087e83} @media(prefers-color-scheme:dark){:root{--bg:#111923;--panel:#1b2835;--ink:#e7edf5;--muted:#a9bacb;--line:#354657;--accent:#56c5c6}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui}header{background:#142c40;color:white;padding:22px max(24px,calc((100vw - 1120px)/2));white-space:nowrap;font-size:23px;font-weight:700}main{max-width:1120px;margin:auto;padding:24px}nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:28px}button{cursor:pointer;background:var(--accent);color:white;border:0;border-radius:8px;padding:11px 16px;font:inherit;font-weight:600}nav button{background:var(--panel);color:var(--ink);border:1px solid var(--line)}nav button.active{background:var(--accent);color:white}section,.tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}.tile strong{display:block;font-size:28px;margin-top:8px}h1,h2{margin-top:0}small,p.muted{color:var(--muted)}label{display:block;margin:12px 0}input,select{display:block;width:100%;max-width:480px;padding:10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);font:inherit;margin-top:5px}pre{white-space:pre-wrap;overflow-wrap:anywhere}svg{width:100%;height:auto;max-height:240px} [hidden]{display:none!important}
+.chart-row{display:grid;grid-template-columns:minmax(5rem,10rem) minmax(6rem,1fr) minmax(6rem,auto);align-items:center;gap:.6rem;margin:.4rem 0}
+.chart-track{height:1rem;background:var(--bg);border:1px solid var(--line);display:flex;overflow:hidden;border-radius:4px}
+.chart-track span{height:100%;display:block}.available,.fixed{background:#087e83}.missing,.effect{background:#bc5426}.conflict,.transfer{background:#8766b5}
+.day-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.5rem;margin-top:1rem}
+.day-grid button{background:var(--bg);color:var(--ink);border:1px solid var(--line);text-align:left;padding:.6rem}
+.day-grid button[aria-pressed="true"]{outline:2px solid var(--accent)}
 </style><header>⚡ Tariffkollen</header><main><nav id="nav"></nav>
 <div id="overview"><h1>Översikt</h1><p class="muted" id="mode">Inga verifierade kostnader ännu.</p><div class="grid" id="tiles"></div><section><h2>Kostnadsutveckling</h2><div id="chart">Aktivera demoläget för att se ett exempel.</div><button id="demo">Visa demoläge</button></section></div>
 <div id="history" hidden><h1>Historisk analys</h1><section><h2>Datatäckning</h2><button id="months" type="button">Visa månader</button><pre id="monthresult"></pre><form action="coverage" method="get"><label>Från (inklusive)<input name="start" placeholder="2025-01-01T00:00:00+01:00" required></label><label>Till (exklusive)<input name="end" placeholder="2025-02-01T00:00:00+01:00" required></label><button>Analysera</button></form></section></div>
 <div id="tariffs" hidden><h1>Tariffer</h1><section>
 <h2>Göteborg Energi Elnät · Tidsindelad elnätsavgift</h2>
-<p>Beräkning med 2026 års prislista, inklusive moms. Vid luckor visas delbelopp för kända timmar. Totalen visas när månaden har full täckning utan källkonflikter.</p>
+<p>Den tidsindelade modellen använder 2026 års priser även för äldre månader. Beloppen inkluderar moms. Energiskatt och elhandel ligger utanför jämförelsen.</p>
 <form action="tariffs/month" method="get" id="tariff-form">
-<label>Månad<input type="month" name="month" min="2026-01" max="2026-12" required></label>
+<label>Månad<input type="month" name="month" min="2021-09" max="2026-12" required></label>
 <label>Avtalad effektnivå<select name="level" required><option value="">Välj effektnivå</option><option value="6">6 kW</option><option value="10">10 kW</option><option value="14">14 kW</option><option value="43">43 kW</option></select></label>
 <button>Beräkna månad</button>
 <label><input type="checkbox" name="compare" value="true" style="display:inline;width:auto"> Jämför med timprispiloten</label>
 </form>
 <pre id="tariff-result" aria-live="polite"></pre>
-<p>Piloten kan jämföras för 6, 10 och 14 kW. November är en simulering. Pilotavtalet gäller från december.</p>
+<div id="tariff-chart" aria-live="polite"></div>
+<p>För 6, 10 och 14 kW finns simulerade timpriser från hösten 2021 till slutet av 2025 samt för november 2026. Pilotavtalet gäller från december 2026.</p>
 </section></div>
 <div id="data" hidden><h1>Datakällor</h1><section><h2>Importera timvärden</h2><form action="import" method="post" enctype="multipart/form-data"><label>Fil<input type="file" name="file" accept=".csv,.xlsx" required></label><label>Tidskolumn<input name="timestamp_column" value="time" required></label><label>Värdekolumn<input name="value_column" value="energy" required></label><label>Enhet<select name="unit"><option>kWh</option><option>Wh</option><option>kW</option><option>W</option></select></label><label>CSV-avgränsare<input name="delimiter" value=";" maxlength="1"></label><p class="muted">Tidszon krävs. Effekt måste vara timmedelvärde.</p><button>Importera</button></form></section></div>
 <div id="settings" hidden><h1>Inställningar</h1><section><h2>InfluxDB</h2><p class="muted">Ange servern i appens konfiguration i Home Assistant. En tidigare sparad server visas automatiskt.</p><form action="influx/test" method="post"><label>Server<input name="base_url" value="__INFLUX_SERVER__" required></label><label>Databas<input name="database" value="homeassistant" required></label><label>Användare<input name="username" autocomplete="username"></label><label>Lösenord<input type="password" name="password" autocomplete="current-password"></label><button>Testa anslutning</button><button type="submit" formaction="influx/discover">Hitta sensorer</button><button type="submit" formaction="jobs/configure">Spara och starta automatisk import</button></form><h2>Automatisk import</h2><progress id="jobprogress" max="100" value="0"></progress><pre id="jobstatus"></pre><form action="jobs/control" method="post"><button name="enabled" value="false">Pausa</button> <button name="enabled" value="true">Återuppta</button></form><p>Ange samma anslutningsuppgifter som vid testet. Importera högst 7 dagar åt gången.</p><form action="influx/sync" method="post"><label>Mätserie<input name="measurement" value="Wh" required></label><label>Entity ID<input name="entity" value="total_import" required></label><label>Från<input name="start" placeholder="2026-11-01T00:00:00+01:00" required></label><label>Till<input name="end" placeholder="2026-11-02T00:00:00+01:00" required></label><button>Importera historik</button></form></section></div>
 <section id="result" hidden aria-live="polite"><h2>Resultat</h2><pre></pre></section></main>
 <script>
+const historyPanel = document.querySelector('#history section');
+const coverageChart = document.createElement('div');
+coverageChart.setAttribute('aria-live', 'polite');
+document.getElementById('monthresult').replaceWith(coverageChart);
+const dayHeading = document.createElement('h3');
+dayHeading.textContent = 'Täckning per dag';
+const dayPicker = document.createElement('input');
+dayPicker.type = 'month';
+dayPicker.setAttribute('aria-label', 'Månad för daglig datatäckning');
+const dayChart = document.createElement('div');
+dayChart.setAttribute('aria-live', 'polite');
+const dayDetails = document.createElement('p');
+dayDetails.setAttribute('aria-live', 'polite');
+coverageChart.after(dayHeading, dayPicker, dayChart, dayDetails);
+const hourLabel = hour => hour.slice(11, 16) + ' (UTC' + hour.slice(-6) + ')';
+async function showDays(month) {
+  dayPicker.value = month;
+  dayChart.textContent = 'Hämtar dagar…';
+  dayDetails.textContent = '';
+  try {
+    const response = await fetch('coverage/days?' + new URLSearchParams({month}));
+    if (!response.ok) throw new Error();
+    const days = await response.json();
+    if (dayPicker.value !== month) return;
+    if (!days.length) {
+      dayChart.textContent = 'Månaden har inga avslutade timmar ännu.';
+      return;
+    }
+    dayChart.replaceChildren();
+    dayChart.className = 'day-grid';
+    for (const day of days) {
+      const missing = day.hours.filter(hour => hour.status === 'missing');
+      const conflicts = day.hours.filter(hour => hour.status === 'conflict');
+      const available = day.hours.length - missing.length - conflicts.length;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('aria-pressed', 'false');
+      button.append(day.date, chartBar([
+        ['available', available], ['missing', missing.length], ['conflict', conflicts.length]
+      ], day.hours.length), `${missing.length} saknas · ${conflicts.length} konflikter`);
+      button.onclick = () => {
+        dayChart.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+        button.setAttribute('aria-pressed', 'true');
+        dayDetails.textContent = `${day.date}. Saknas: ${missing.map(h => hourLabel(h.hour)).join(', ') || 'inga'}. Konflikter: ${conflicts.map(h => hourLabel(h.hour)).join(', ') || 'inga'}.`;
+      };
+      dayChart.append(button);
+    }
+  } catch {
+    if (dayPicker.value === month) dayChart.textContent = 'Kunde inte hämta daglig täckning.';
+  }
+}
+dayPicker.onchange = () => { if (dayPicker.value) showDays(dayPicker.value); };
 const pages={overview:'Översikt',history:'Historik',tariffs:'Tariffer',data:'Datakällor',settings:'Inställningar'};
 const tariffForm = document.getElementById('tariff-form');
+function chartBar(parts, maximum) {
+  const track = document.createElement('span');
+  track.className = 'chart-track';
+  track.setAttribute('aria-hidden', 'true');
+  for (const [kind, value] of parts) {
+    const segment = document.createElement('span');
+    segment.className = kind;
+    segment.style.width = (100 * Math.max(0, value) / (maximum || 1)) + '%';
+    track.append(segment);
+  }
+  return track;
+}
+
+function chartRow(label, bar, value) {
+  const row = document.createElement('div');
+  row.className = 'chart-row';
+  const name = document.createElement('span');
+  const amount = document.createElement('span');
+  name.append(label);
+  amount.textContent = value;
+  row.append(name, bar, amount);
+  return row;
+}
+
+function tariffChart(data, money) {
+  const chart = document.getElementById('tariff-chart');
+  const pilot = data.pilot;
+  if (!pilot || pilot.message) return;
+  const models = [
+    ['Tidsindelad', data, data.effect_sek],
+    [pilot.simulation ? 'Timpris (simulering)' : 'Timpris', pilot, pilot.known_effect_sek],
+  ];
+  const legend = document.createElement('p');
+  legend.textContent = 'Avgifter i kronor. Båda staplarna inom varje avgift har samma skala.';
+  chart.append(legend);
+  const components = [
+    ['Fast avgift', 'fixed_sek', 'fixed'],
+    ['Överföring', 'known_transfer_sek', 'transfer'],
+    ['Effekt', null, 'effect'],
+  ];
+  if (models.every(([, model]) => model.total_sek !== null)) {
+    components.push(['Månadstotal', 'total_sek', 'available']);
+  }
+  for (const [label, field, kind] of components) {
+    const values = models.map(([, model, effect]) => field ? model[field] : effect);
+    const max = Math.max(...values.map(value => value ?? 0));
+    const heading = document.createElement('h3');
+    heading.textContent = label;
+    chart.append(heading);
+    models.forEach(([name], index) => chart.append(chartRow(
+      name, chartBar([[kind, values[index] ?? 0]], max),
+      values[index] === null ? 'Saknar underlag' : money.format(values[index]),
+    )));
+  }
+  if (models.some(([, model]) => model.total_sek === null)) {
+    const note = document.createElement('p');
+    note.textContent = 'Staplarna visar tillgängliga delbelopp. Skillnad i månadskostnad kräver fullständigt underlag.';
+    chart.append(note);
+  }
+}
 tariffForm.addEventListener('submit', async event => {
   event.preventDefault();
   event.stopImmediatePropagation();
   const result = document.getElementById('tariff-result');
+  document.getElementById('tariff-chart').replaceChildren();
   result.textContent = 'Beräknar…';
   try {
     const query = new URLSearchParams(new FormData(tariffForm));
@@ -65,6 +185,7 @@ tariffForm.addEventListener('submit', async event => {
       }
     }
     result.textContent = lines.join('\n');
+    tariffChart(data, money);
   } catch (error) {
     result.textContent = 'Beräkningen misslyckades. ' + error.message;
   }
@@ -74,5 +195,24 @@ let demo=false;function render(){document.getElementById('tiles').innerHTML=['Nu
 for(const f of document.forms)f.addEventListener('submit',async e=>{e.preventDefault();const result=document.getElementById('result');result.hidden=false;const pre=result.querySelector('pre');pre.textContent='Arbetar…';try{const data=new FormData(f);if(e.submitter?.name)data.set(e.submitter.name,e.submitter.value);const get=f.method==='get';const url=new URL(e.submitter?.getAttribute("formaction")||f.getAttribute("action"),location.href);if(f.getAttribute("action")==="influx/sync"){const credentials=new FormData(document.querySelector('form[action="influx/test"]'));for(const [k,v] of credentials)data.set(k,v);}if(get)url.search=new URLSearchParams(data);const response=await fetch(url,get?{}:{method:'POST',body:data});pre.textContent=JSON.stringify(await response.json(),null,2)}catch(err){pre.textContent='Anropet misslyckades.'}});
 async function refreshJob(){try{const s=await (await fetch('jobs/status')).json();document.getElementById('jobstatus').textContent=JSON.stringify(s,null,2);const span=Date.parse(s.target)-Date.parse(s.start);document.getElementById('jobprogress').value=span>0?Math.min(100,100*(Date.parse(s.cursor)-Date.parse(s.start))/span):0}catch(e){}}
 setInterval(refreshJob,3000);refreshJob();
-document.getElementById('months').onclick=async()=>{try{const rows=await(await fetch('coverage/months')).json();document.getElementById('monthresult').textContent=JSON.stringify(rows,null,2)}catch(e){document.getElementById('monthresult').textContent='Kunde inte hämta täckning'}};
+document.getElementById('months').onclick = async () => {
+  coverageChart.textContent = 'Hämtar månader…';
+  try {
+    const response = await fetch('coverage/months');
+    if (!response.ok) throw new Error();
+    const rows = await response.json();
+    coverageChart.textContent = rows.length ? 'Månadstäckning · grönt: timvärden finns · orange: saknas' : 'Ingen importhistorik. Välj en månad ovan för att granska sparade timvärden.';
+    for (const row of rows.reverse()) {
+      const details = document.createElement('button');
+      details.type = 'button';
+      details.textContent = row.month;
+      details.onclick = () => { showDays(row.month); dayPicker.focus(); };
+      coverageChart.append(chartRow(details, chartBar([
+        ['available', row.available], ['missing', row.expected - row.available],
+      ], row.expected), `${row.expected - row.available} av ${row.expected} saknas`));
+    }
+  } catch {
+    coverageChart.textContent = 'Kunde inte hämta månadstäckning.';
+  }
+};
 </script></html>

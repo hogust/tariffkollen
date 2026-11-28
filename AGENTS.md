@@ -1,5 +1,10 @@
 # AGENTS.md
 
+## Grafer och historisk simulering i 0.1.6
+
+- Historik visar månadstäckning och timstatus per vald lokal dag med UTC-offset vid sommartidsbyten. Timstatus anger lagrat värde, saknat värde eller källkonflikt. Rådataanalys av orsaken till luckorna återstår.
+- Tariffvyn visar staplar för fast avgift, överföring, effekt och komplett månadstotal. Åren 2021–2025 använder simulerade UAT-priser och 2026 års referenstariff. UAT verifierades för januari 2025 med 744 prisrader för var och en av småhusprodukterna. Reservpriser från början av 2026 används inte.
+
 ## Tariffjämförelse i 0.1.5
 
 - Influx-servern konfigureras lokalt med HA-alternativet `influx_url`. Prioritet för formulär och anslutningstest är miljövariabel, HA-alternativ, sedan adress från sparat jobb. Befintligt jobb läser fortsatt sina egna anslutningsuppgifter och behöver konfigureras på nytt vid ett avsiktligt serverbyte.

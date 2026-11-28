@@ -4,17 +4,17 @@ import json
 from urllib.parse import urlsplit
 from contextlib import asynccontextmanager
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 from html import escape
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import HTMLResponse
 from .store import Store
-from .core import merge_hours, missing_hours, expected_hours
+from .core import LOCAL, merge_hours, missing_hours, expected_hours
 from .importer import read_hours
 
 from . import jobs
 from .api import GridAPI
-from .gothenburg import FIXED_SEK, month_bounds, monthly_cost, pilot_cost
+from .gothenburg import FIXED_SEK, month_bounds, monthly_cost, pilot_cost, pilot_price_environment
 
 @asynccontextmanager
 async def lifespan(app):
@@ -186,12 +186,35 @@ def monthly_coverage():
     return result
 
 
+@app.get("/coverage/days")
+def coverage_days(month: str):
+    try:
+        start = datetime.strptime(month, "%Y-%m").replace(tzinfo=LOCAL)
+        end = start.replace(year=start.year + (start.month == 12), month=start.month % 12 + 1)
+    except ValueError:
+        raise HTTPException(400, "Välj en giltig månad.")
+    cutoff = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    end = min(end.astimezone(timezone.utc), cutoff)
+    if end <= start.astimezone(timezone.utc):
+        return []
+    result = coverage(start.isoformat(), end.isoformat())
+    missing = set(result["missing_hours"])
+    conflicts = set(result["conflicts"])
+    days = {}
+    for hour in expected_hours(start, end):
+        local = hour.astimezone(LOCAL)
+        day = days.setdefault(local.date().isoformat(), [])
+        status = "missing" if hour in missing else "conflict" if hour in conflicts else "available"
+        day.append({"hour": local.isoformat(), "status": status})
+    return [{"date": date, "hours": hours} for date, hours in days.items()]
+
+
 @app.get("/tariffs/month")
 def tariff_month(month: str, level: int, compare: bool = False):
     try:
         start, end = month_bounds(month)
     except ValueError:
-        raise HTTPException(400, "Välj en månad under 2026.")
+        raise HTTPException(400, "Välj en månad från september 2021 till december 2026.")
     if level not in FIXED_SEK:
         raise HTTPException(400, "Välj en effektnivå i prislistan.")
     database = store()
@@ -202,7 +225,7 @@ def tariff_month(month: str, level: int, compare: bool = False):
     result = monthly_cost(month, level, observations)
     if compare:
         try:
-            pilot = pilot_cost(GridAPI(), month, level, observations)
+            pilot = pilot_cost(GridAPI(pilot_price_environment(month) or "production"), month, level, observations)
         except (OSError, ValueError, KeyError, TypeError):
             pilot = {"message": "Timpriserna kunde inte hämtas eller verifieras."}
         result["pilot"] = pilot
