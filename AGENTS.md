@@ -1,6 +1,6 @@
 # AGENTS.md
 
-## Aktuell överlämning — 2026-11-28, kandidat 0.1.4
+## Aktuell överlämning — 2026-11-28, publicerad 0.1.4
 
 **Läs detta avsnitt först.** Äldre anteckningar längre ned är utvecklingshistorik; deras uppgifter om att tester inte körts gäller inte längre. Källan är `main` i `https://github.com/hogust/tariffkollen`. Projektet är en HA OS-app via Ingress och en lokal Docker-app. `ha_tariffkollen/` är Supervisorns byggkontext. Rotens `tariffkollen/` och appens `ha_tariffkollen/tariffkollen/` måste vara byte-identiska vid varje release; `tests/test_web_smoke.py::test_packaged_source_matches_root` stoppar CI vid drift. Även `requirements.txt` kontrolleras. SQLite i `/data` ska bevaras vid uppdatering. Ingen migrering eller radering av databasen ingår i 0.1.4.
 
