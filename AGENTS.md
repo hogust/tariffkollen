@@ -31,7 +31,7 @@ README beskriver installation och användning. AGENTS innehåller utvecklingsreg
 
 - Den tidsindelade villatariffen använder 2026 års prislista. Effektdelen baseras på de tre högsta högpristopparna från olika dygn. Källan är [Göteborg Energis prislista och villkor](https://www.goteborgenergi.se/privat/elnat/valj-tidsindelad-elnatsavgift).
 - Piloten använder Grid Tariff API `/gridtariff/v0` (tariffdefinition och `/prices`) för `GN6KWST`, `GN10KWST` och `GN14KWST`. Validera enhet, valuta, moms, giltighet och kostnadsregel vid förändringar. Energiskatt och elhandel ligger utanför jämförelsen.
-- Skilj simulerad UAT-historik (28 september 2021 till slutet av 2025), publicerade produktionspriser före avtalsstart (november 2026) och giltiga pilotpriser från december 2026. Reservpriser från början av 2026 ingår inte. Preview-priser används inte i beräkningen. Visa tydligt när pris- eller energiunderlaget är ofullständigt. [Grid Tariff API](https://www.goteborgenergi.se/utvecklarportal/oversikt)
+- Skilj simulerad UAT-historik (28 september 2021 till slutet av 2025), publicerade produktionspriser före avtalsstart (november 2026) och giltiga pilotpriser från december 2026. Reservpriser 1 januari–28 oktober 2026 ingår som ett separat märkt scenario, aldrig som historik. Oktober kombinerar UAT och produktion vid 31 oktober. Preview-priser används inte i beräkningen. Visa tydligt när pris- eller energiunderlaget är ofullständigt. [Grid Tariff API](https://www.goteborgenergi.se/utvecklarportal/oversikt)
 
 ## Överlämning
 
@@ -46,3 +46,6 @@ README beskriver installation och användning. AGENTS innehåller utvecklingsreg
 - Verifiera 0.1.8 i riktig HA med inloggning via konfiguration eller fil. Läs om november och kontrollera antal återställda timmar, paus och sparad position efter omstart.
 - Granska kvarvarande luckor och reset mot Influx-rådata. Kontrollera TLS-transporten i HA. Jämför gärna en hel månads timvärden med HA Energy och nätägarens debiteringsvärden.
 - Förbättra spårbarheten för importerade och interpolerade värden. Prisversionshistorik, beständig priscache och bredare historiskt tariffstöd återstår.
+
+### Nästa ändring (0.1.14)
+Användaren kräver grupperade staplade staplar med fast avgift, överföring och effekt per tariff och månad. Inkludera tillgängliga förpilotpriser, med tydlig skillnad mellan simulerad historik och reservprisscenario. Kontrollera särskilt oktobergränsen och att inga preview-priser används. Lokala körtester inte genomförda i Chat-läge; CI och HA-verifiering återstår.
