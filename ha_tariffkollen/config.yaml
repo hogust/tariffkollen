@@ -1,6 +1,6 @@
-name: Tariffkollen
-version: "0.1.14"
-slug: tariffkollen
+name: Tariffkollen Dev
+version: "0.1.14-dev.1"
+slug: tariffkollen_dev
 description: Jämför elnätstariffer
 url: https://github.com/hogust/tariffkollen
 arch:
@@ -8,11 +8,11 @@ arch:
   - amd64
   - armv7
 startup: application
-boot: auto
+boot: manual
 ingress: true
 ingress_port: 8000
 panel_icon: mdi:transmission-tower
-panel_title: Tariffkollen
+panel_title: Tariffkollen Dev
 init: false
 map:
   - type: ssl
