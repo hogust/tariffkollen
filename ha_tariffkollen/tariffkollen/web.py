@@ -1,5 +1,7 @@
 """Initial local web UI; manual dynamic-price comparison only."""
 import os, tempfile
+import json
+from urllib.parse import urlsplit
 from contextlib import asynccontextmanager
 from pathlib import Path
 from datetime import datetime
@@ -11,6 +13,8 @@ from .core import merge_hours, missing_hours, expected_hours
 from .importer import read_hours
 
 from . import jobs
+from .api import GridAPI
+from .gothenburg import FIXED_SEK, month_bounds, monthly_cost, pilot_cost
 
 @asynccontextmanager
 async def lifespan(app):
@@ -28,7 +32,8 @@ def store():
 
 @app.get("/",response_class=HTMLResponse)
 def home():
-    return Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
+    page = Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
+    return page.replace("__INFLUX_SERVER__", escape(allowed_influx_url() or "", quote=True))
 
 @app.post("/import")
 async def upload(file:UploadFile=File(...),timestamp_column:str=Form(...),value_column:str=Form(...),unit:str=Form("kWh"),delimiter:str=Form(";")):
@@ -71,23 +76,39 @@ def coverage(start:str,end:str):
 
 @app.post("/influx/test")
 def influx_test(base_url:str=Form(...),database:str=Form(...),username:str=Form(""),password:str=Form("")):
-    from .influx import Influx
-    from urllib.parse import urlsplit
-    allowed=os.environ.get("TARIFFKOLLEN_INFLUX_URL","http://a0d7b954-influxdb:8086").rstrip("/")
-    if base_url.rstrip("/") != allowed:
-        raise HTTPException(400,"Server must match TARIFFKOLLEN_INFLUX_URL")
+    client = influx_client(base_url, database, username, password)
     try:
-        client=Influx(allowed,database,username or None,password)
         return {"connected":True,"measurements":client.measurements()}
     except Exception:
         raise HTTPException(502,"InfluxDB connection failed; check network and credentials")
 
 
+def allowed_influx_url(options_path=Path("/data/options.json")):
+    """Resolve the trusted server from deployment config or an existing job."""
+    try:
+        options = json.loads(options_path.read_text(encoding="utf-8")) if options_path.is_file() else {}
+        configured = os.environ.get("TARIFFKOLLEN_INFLUX_URL") or options.get("influx_url")
+        if not configured:
+            configured = jobs.load().get("base_url")
+        url = (configured or "").strip().rstrip("/")
+        parts = urlsplit(url)
+        if (parts.scheme in ("http", "https") and parts.hostname and parts.port != 0
+                and parts.username is None and parts.password is None
+                and not (parts.path or parts.query or parts.fragment)
+                and not any(char.isspace() for char in url)):
+            return url
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None
+
+
 def influx_client(base_url,database,username,password):
     from .influx import Influx
-    allowed=os.environ.get("TARIFFKOLLEN_INFLUX_URL","http://a0d7b954-influxdb:8086").rstrip("/")
+    allowed = allowed_influx_url()
+    if not allowed:
+        raise HTTPException(400, "Ange InfluxDB-server i appens HA-konfiguration eller TARIFFKOLLEN_INFLUX_URL.")
     if base_url.rstrip("/") != allowed:
-        raise HTTPException(400,"Server must match TARIFFKOLLEN_INFLUX_URL")
+        raise HTTPException(400, "Servern måste matcha appens konfiguration.")
     return Influx(allowed,database,username or None,password)
 
 @app.post("/influx/discover")
@@ -162,4 +183,29 @@ def monthly_coverage():
         row=coverage(a.isoformat(),min(b.astimezone(timezone.utc),end).isoformat())
         result.append({"month":a.strftime("%Y-%m"),"available":row["available_hours"],"expected":row["expected_hours"],"known_kwh":row["known_kwh"]})
         a=b
+    return result
+
+
+@app.get("/tariffs/month")
+def tariff_month(month: str, level: int, compare: bool = False):
+    try:
+        start, end = month_bounds(month)
+    except ValueError:
+        raise HTTPException(400, "Välj en månad under 2026.")
+    if level not in FIXED_SEK:
+        raise HTTPException(400, "Välj en effektnivå i prislistan.")
+    database = store()
+    try:
+        observations = database.read(start, end)
+    finally:
+        database.close()
+    result = monthly_cost(month, level, observations)
+    if compare:
+        try:
+            pilot = pilot_cost(GridAPI(), month, level, observations)
+        except (OSError, ValueError, KeyError, TypeError):
+            pilot = {"message": "Timpriserna kunde inte hämtas eller verifieras."}
+        result["pilot"] = pilot
+        if result["total_sek"] is not None and pilot.get("total_sek") is not None:
+            result["pilot_difference_sek"] = round(pilot["total_sek"] - result["total_sek"], 2)
     return result

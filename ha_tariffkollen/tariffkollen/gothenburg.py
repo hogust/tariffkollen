@@ -1,0 +1,122 @@
+"""Göteborg Energi Elnät's published 2026 time-of-use tariff for homes."""
+from datetime import datetime, timedelta, timezone
+from math import isfinite
+
+from .core import daily_peak_average, dynamic_cost, expected_hours, hour_key, merge_hours
+
+NORMAL_TIME = timezone(timedelta(hours=1))
+FIXED_SEK = {6: 200, 10: 240, 14: 370, 43: 990}
+# Good Friday and Easter Monday, plus the fixed exclusions in the tariff.
+HOLIDAYS = {(1, 1), (1, 6), (4, 3), (4, 6), (12, 24), (12, 25), (12, 26), (12, 31)}
+SOURCE = "https://www.goteborgenergi.se/privat/elnat/valj-tidsindelad-elnatsavgift"
+
+
+def month_bounds(month):
+    start = datetime.strptime(month, "%Y-%m").replace(tzinfo=NORMAL_TIME)
+    if start.strftime("%Y-%m") != month or start.year != 2026:
+        raise ValueError("Välj en månad under 2026.")
+    end = start.replace(year=start.year + (start.month == 12), month=start.month % 12 + 1)
+    return start, end
+
+
+def high_price(hour):
+    local = hour.astimezone(NORMAL_TIME)
+    return (local.month in (11, 12, 1, 2, 3) and local.weekday() < 5
+            and (local.month, local.day) not in HOLIDAYS and 7 <= local.hour < 20)
+
+
+def monthly_rows(observations):
+    return merge_hours(
+        [row for row in observations if row.source.startswith("file:")],
+        [row for row in observations if not row.source.startswith("file:")],
+    )
+
+
+def monthly_cost(month, level, observations):
+    start, end = month_bounds(month)
+    rows, conflicts = monthly_rows(observations)
+    hours = list(expected_hours(start, end))
+    conflict_hours = set(conflicts)
+    missing = [hour for hour in hours if hour not in rows]
+    peak_hours = [hour for hour in hours if high_price(hour)]
+    missing_peak = sum(hour not in rows or hour in conflict_hours for hour in peak_hours)
+    peak = None if missing_peak else (
+        daily_peak_average(rows[hour] for hour in peak_hours) if peak_hours else 0
+    )
+    energy = sum(rows[hour].kwh for hour in hours if hour in rows)
+    fixed = FIXED_SEK[level]
+    transfer = energy * 0.065
+    effect = peak * 135 if peak is not None else None
+    return {
+        "month": month, "price_year": 2026, "power_level_kw": level,
+        "source": SOURCE, "includes_vat": True,
+        "expected_hours": len(hours), "missing_hours": len(missing),
+        "conflicting_hours": len(conflicts), "unresolved_high_price_hours": missing_peak,
+        "known_energy_kwh": energy, "peak_average_kw": peak,
+        "fixed_sek": fixed, "known_transfer_sek": round(transfer, 2),
+        "effect_sek": round(effect, 2) if effect is not None else None,
+        "total_sek": round(fixed + transfer + effect, 2)
+        if effect is not None and not missing and not conflicts else None,
+    }
+
+
+def pilot_cost(api, month, level, observations):
+    if level not in (6, 10, 14) or month not in ("2026-11", "2026-12"):
+        return {"message": "Pilotjämförelse är tillgänglig för 6, 10 och 14 kW i november och december 2026."}
+
+    start, end = month_bounds(month)
+    product = f"GN{level}KWST"
+    catalog = api.tariffs()
+    tariff, = (entry for entry in catalog["tariffs"]
+               if entry["product"] == product and entry["direction"] == "consumption"
+               and entry["validPeriod"]["fromIncluding"] == "2026-12-01"
+               and entry["validPeriod"]["toExcluding"] >= "2027-01-01")
+    fixed, = tariff["fixedPrice"]["components"]
+    transfer, = (entry for entry in tariff["energyPrice"]["components"] if entry["reference"] == "main")
+    power, = tariff["powerPrice"]["components"]
+    if (fixed["pricedPeriod"] != "P1Y" or transfer["type"] != "fixed"
+            or transfer["unit"] != "kWh" or power["type"] != "dynamic"
+            or power["unit"] != "kW" or tariff["powerPrice"]["costFunction"] != "sum(power(h)*price(h))"):
+        raise ValueError("Unexpected pilot tariff structure")
+    for component in (fixed, transfer, power):
+        period = component["validPeriod"]
+        if period["fromIncluding"] != "2026-12-01" or period["toExcluding"] < "2027-01-01":
+            raise ValueError("Unexpected pilot component validity")
+
+    def sek(price):
+        value = price["priceIncVat"]
+        if type(value) not in (float, int) or not isfinite(value):
+            raise ValueError("Invalid SEK price")
+        return value
+
+    if any(component["price"]["currency"] != "SEK" for component in (fixed, transfer)):
+        raise ValueError("Unexpected pilot currency")
+    payload = api.prices(product, start, end)
+    if payload["currency"] != "SEK" or payload["unit"] != "kW":
+        raise ValueError("Unexpected hourly price unit")
+    prices = {}
+    for entry in payload["actual"]:
+        hour = hour_key(datetime.fromisoformat(entry["start"]))
+        stop = hour_key(datetime.fromisoformat(entry["end"]))
+        if not start <= hour < end or stop - hour != timedelta(hours=1) or hour in prices:
+            raise ValueError("Unexpected or duplicate price interval")
+        prices[hour] = sek(entry)
+
+    rows, conflicts = monthly_rows(observations)
+    for hour in conflicts:
+        rows.pop(hour)
+    effect, missing = dynamic_cost(rows, prices, start, end)
+    hours = list(expected_hours(start, end))
+    matched = len(hours) - len(missing)
+    fixed_sek = sek(fixed["price"]) / 12
+    transfer_sek = sum(row.kwh for row in rows.values()) * sek(transfer["price"])
+    return {
+        "product": product, "tariff_id": tariff["id"],
+        "simulation": month == "2026-11",
+        "missing_price_hours": sum(hour not in prices for hour in hours),
+        "matched_hours": matched,
+        "fixed_sek": round(fixed_sek, 2),
+        "known_transfer_sek": round(transfer_sek, 2),
+        "known_effect_sek": round(effect, 2) if matched else None,
+        "total_sek": round(fixed_sek + transfer_sek + effect, 2) if not missing else None,
+    }

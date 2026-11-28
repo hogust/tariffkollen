@@ -1,0 +1,61 @@
+from datetime import datetime
+
+from tariffkollen.core import Hour, expected_hours
+from tariffkollen.gothenburg import high_price, month_bounds, monthly_cost, pilot_cost
+
+
+def test_high_price_uses_normal_time_and_holidays():
+    assert not high_price(datetime.fromisoformat("2026-03-30T07:00+02:00"))
+    assert high_price(datetime.fromisoformat("2026-03-30T20:00+02:00"))
+    assert not high_price(datetime.fromisoformat("2026-03-30T21:00+02:00"))
+    assert not high_price(datetime.fromisoformat("2026-12-24T12:00+01:00"))
+
+
+def test_full_month_and_missing_peak():
+    hours = list(expected_hours(*month_bounds("2026-11")))
+    rows = [Hour(hour, 1, "influx") for hour in hours]
+    result = monthly_cost("2026-11", 6, rows)
+    assert result["expected_hours"] == 720
+    assert result["effect_sek"] == 135
+    assert result["total_sek"] == 381.8
+
+    partial = monthly_cost("2026-11", 6, [row for row in rows if not high_price(row.start)])
+    assert partial["unresolved_high_price_hours"] > 0
+    assert partial["effect_sek"] is None
+    assert partial["total_sek"] is None
+
+    conflict = monthly_cost("2026-11", 6, rows + [Hour(hours[0], 2, "file:grid.csv")])
+    assert conflict["conflicting_hours"] == 1
+    assert conflict["total_sek"] is None
+
+
+def test_pilot_uses_vat_price_and_ignores_preview():
+    validity = {"fromIncluding": "2026-12-01", "toExcluding": "2028-01-01"}
+    actual = {"start": "2026-11-01T00:00:00+01:00", "end": "2026-11-01T01:00:00+01:00",
+              "priceIncVat": 0.5, "priceExVat": 0.4}
+
+    class API:
+        def tariffs(self):
+            return {"tariffs": [{
+                "id": "tariff", "product": "GN6KWST", "direction": "consumption", "validPeriod": validity,
+                "fixedPrice": {"components": [{"pricedPeriod": "P1Y", "validPeriod": validity,
+                                               "price": {"priceIncVat": 2400, "currency": "SEK"}}]},
+                "energyPrice": {"components": [{"reference": "main", "type": "fixed", "unit": "kWh",
+                                                "validPeriod": validity,
+                                                "price": {"priceIncVat": 0.06, "currency": "SEK"}}]},
+                "powerPrice": {"costFunction": "sum(power(h)*price(h))",
+                               "components": [{"type": "dynamic", "unit": "kW", "validPeriod": validity}]},
+            }]}
+
+        def prices(self, product, start, end):
+            return {"currency": "SEK", "unit": "kW", "actual": [actual], "preview": [actual]}
+
+    row = Hour(datetime.fromisoformat(actual["start"]), 4, "influx")
+    result = pilot_cost(API(), "2026-11", 6, [row])
+    assert result["simulation"] is True
+    assert result["matched_hours"] == 1
+    assert result["missing_price_hours"] == 719
+    assert result["fixed_sek"] == 200
+    assert result["known_transfer_sek"] == 0.24
+    assert result["known_effect_sek"] == 2
+    assert result["total_sek"] is None

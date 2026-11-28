@@ -1,5 +1,11 @@
 # Ändringslogg
 
+## 0.1.5
+
+- Ny tariffvy för Göteborg Energi Elnäts tidsindelade villatariff och timprispilot. November 2026 visas som simulering före pilotavtalets start.
+- Influx-servern konfigureras lokalt i HA. Befintliga importjobb behåller sin adress.
+- Produktions-API:t verifierades för november för pilotens tre effektnivåer. Dataverifiering av mätluckor återstår.
+
 ## 0.1.4 — 2026-11-28
 
 - Rättar 0.1.3:s uppstartskrasch genom FastAPI lifespan.

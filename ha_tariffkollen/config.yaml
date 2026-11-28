@@ -1,5 +1,5 @@
 name: Tariffkollen
-version: "0.1.4"
+version: "0.1.5"
 slug: tariffkollen
 description: Jämför elnätstariffer
 url: https://github.com/hogust/tariffkollen
@@ -14,5 +14,7 @@ ingress_port: 8000
 panel_icon: mdi:transmission-tower
 panel_title: Tariffkollen
 init: false
-options: {}
-schema: {}
+options:
+  influx_url: ""
+schema:
+  influx_url: str?

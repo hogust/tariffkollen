@@ -1,6 +1,12 @@
 # Tariffkollen
 
-## Aktuellt: 0.1.4
+## 0.1.5
+
+Ange InfluxDB-serverns URL under **Home Assistant → Appar → Tariffkollen → Konfiguration**, i fältet `influx_url`. En befintlig installation använder annars adressen i sitt sparade importjobb. Fristående installationer kan använda `TARIFFKOLLEN_INFLUX_URL`. Om du byter server för ett pågående importjobb behöver du pausa jobbet och spara anslutningen på nytt i Tariffkollen.
+
+Under **Tariffer** går det att beräkna 2026 års tidsindelade elnätsavgift för småhus i Göteborg. Kryssa i jämförelsen för att hämta pilotens publicerade timpriser för november eller december 2026 vid 6, 10 eller 14 kW. November visas som simulering före pilotavtalets start. Beloppen inkluderar moms. Energiskatt och elhandel ligger utanför jämförelsen. Månadstotaler kräver fullständiga timvärden och priser.
+
+## Föregående version 0.1.4
 
 0.1.4 rättar uppstartskraschen i HA-appen genom att använda FastAPI lifespan för bakgrundsarbetaren. Verifiering 2026-11-28: 11 Python-tester passerar; båda Docker-byggena lyckas; CI:s Python- och HA-smokejobb passerar. Appen är installerad och startar i HA OS via Ingress. Tidigare SQLite-historik finns kvar efter omstart. Ny Influx-inloggning och bakgrundsimport i HA återstår att kontrollera med användarens uppgifter. Ingen kostnadsjämförelse är ännu verifierad.
 

@@ -12,7 +12,26 @@ from urllib.parse import parse_qs, urlsplit
 from fastapi.testclient import TestClient
 
 from tariffkollen import jobs
-from tariffkollen.web import app
+from tariffkollen.web import allowed_influx_url, app
+
+
+def test_influx_server_precedence_and_existing_job(tmp_path, monkeypatch):
+    monkeypatch.setenv("TARIFFKOLLEN_DB", str(tmp_path / "tariffkollen.sqlite"))
+    monkeypatch.delenv("TARIFFKOLLEN_INFLUX_URL", raising=False)
+    options = tmp_path / "options.json"
+    assert allowed_influx_url(options) is None
+    jobs.save({"base_url": "http://saved.example:8086", "password": "synthetic-secret"})
+    assert allowed_influx_url(options) == "http://saved.example:8086"
+    with TestClient(app) as client:
+        page = client.get("/").text
+        assert 'value="http://saved.example:8086"' in page
+        assert "synthetic-secret" not in page
+        assert client.post("/influx/test", data={"base_url": "http://other.example",
+                                                "database": "homeassistant"}).status_code == 400
+    options.write_text(json.dumps({"influx_url": "https://configured.example:8086/"}))
+    assert allowed_influx_url(options) == "https://configured.example:8086"
+    monkeypatch.setenv("TARIFFKOLLEN_INFLUX_URL", "http://override.example:8086")
+    assert allowed_influx_url(options) == "http://override.example:8086"
 
 
 def test_web_startup_and_http(tmp_path, monkeypatch):
@@ -22,6 +41,10 @@ def test_web_startup_and_http(tmp_path, monkeypatch):
         assert page.status_code == 200
         assert "Tariffkollen" in page.text
         assert client.get("/jobs/status").json() == {}
+        tariff = client.get("/tariffs/month", params={"month": "2026-11", "level": 6})
+        assert tariff.status_code == 200
+        assert tariff.json()["total_sek"] is None
+        assert client.get("/tariffs/month", params={"month": "2025-11", "level": 6}).status_code == 400
         assert client.get("/coverage", params={"start": "2026-11-01T00:00:00+01:00", "end": "2026-11-02T00:00:00+01:00"}).json()["expected_hours"] == 24
         assert client.post("/jobs/control", data={"enabled": "true"}).status_code == 400
 

@@ -1,5 +1,13 @@
 # AGENTS.md
 
+## Tariffjämförelse i 0.1.5
+
+- Influx-servern konfigureras lokalt med HA-alternativet `influx_url`. Prioritet för formulär och anslutningstest är miljövariabel, HA-alternativ, sedan adress från sparat jobb. Befintligt jobb läser fortsatt sina egna anslutningsuppgifter och behöver konfigureras på nytt vid ett avsiktligt serverbyte.
+
+- Dataverifiering är flyttad till steg två. I HA verifierades att Influx-importen nådde målet och väntade på nästa färdiga timme. Månadsstatistik visades. Verifiering av paus och sparad importposition i riktig HA återstår.
+- Tariffvyn har en lokal månadsberäkning för Göteborg Energi Elnäts valbara tidsindelade villatariff enligt 2026 års prislista. Tariffkalendern använder fast svensk normaltid enligt nätägaren. Visa endast total vid full datatäckning utan källkonflikter, och dölj effektavgiften om någon högpristimme saknas eller har en konflikt. Energiskatt och elhandel ingår inte. Källa: https://www.goteborgenergi.se/privat/elnat/valj-tidsindelad-elnatsavgift
+- Tariffvyn kan jämföra småhuspiloten för 6, 10 och 14 kW. Produktions-API:t verifierades för november 2026 för alla tre nivåer. Beräkningen använder fastställda timpriser inklusive moms och tariffens fasta avgift och överföringsavgift från API:t. November märks som simulering före avtalsstart, december omfattas av pilotens giltighet. Total och skillnad visas bara när underlaget räcker för båda modellerna.
+
 ## Aktuell överlämning — 2026-11-28, publicerad 0.1.4
 
 **Läs detta avsnitt först.** Äldre anteckningar längre ned är utvecklingshistorik; deras uppgifter om att tester inte körts gäller inte längre. Källan är `main` i `https://github.com/hogust/tariffkollen`. Projektet är en HA OS-app via Ingress och en lokal Docker-app. `ha_tariffkollen/` är Supervisorns byggkontext. Rotens `tariffkollen/` och appens `ha_tariffkollen/tariffkollen/` måste vara byte-identiska vid varje release; `tests/test_web_smoke.py::test_packaged_source_matches_root` stoppar CI vid drift. Även `requirements.txt` kontrolleras. SQLite i `/data` ska bevaras vid uppdatering. Ingen migrering eller radering av databasen ingår i 0.1.4.
