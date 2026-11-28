@@ -2,7 +2,7 @@
 
 ## Aktuellt: 0.1.4
 
-0.1.4 rättar uppstartskraschen i HA-appen genom att använda FastAPI lifespan för bakgrundsarbetaren. Lokal verifiering 2026-11-28: 11 Python-tester passerar; både vanlig Docker-bild och HA-appens byggkontext bygger; HA-bilden startar och svarar med HTTP 200 på dashboard och jobbstatus. CI testar uppstart och synk mellan de två källkodskopiorna. Riktig HA Supervisor/Ingress och användarens InfluxDB kan bara sluttestas i användarens installation. Ingen kostnadsjämförelse är ännu verifierad.
+0.1.4 rättar uppstartskraschen i HA-appen genom att använda FastAPI lifespan för bakgrundsarbetaren. Verifiering 2026-11-28: 11 Python-tester passerar; båda Docker-byggena lyckas; CI:s Python- och HA-smokejobb passerar. Appen är installerad och startar i HA OS via Ingress. Tidigare SQLite-historik finns kvar efter omstart. Ny Influx-inloggning och bakgrundsimport i HA återstår att kontrollera med användarens uppgifter. Ingen kostnadsjämförelse är ännu verifierad.
 
 ### Start och test
 

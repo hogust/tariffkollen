@@ -6,4 +6,5 @@
 - Lägger till tidszonsdata för Europe/Stockholm på Windows och i Docker.
 - Testar HTTP, simulerad InfluxDB, worker, paus/återuppta, omstart, sekretess och synkade HA-källor. CI bygger och startar HA-bilden.
 - Lokal verifiering: 11 tester passerade; båda Docker-bilderna byggdes; HA-bilden svarade HTTP 200 på dashboard och jobbstatus.
-- Kvarstår: verifiera 0.1.4 i riktig HA OS/Ingress med användarens InfluxDB; tariffkostnader är inte implementerade eller verifierade.
+- Efter publicering: CI passerade båda jobben. HA OS visade 0.1.4, Ingress öppnades och bevarad SQLite-historik visade full täckning före och efter omstart.
+- Kvarstår: testa Influx-inloggning och ny bakgrundsimport i HA med användarens uppgifter; tariffkostnader är inte implementerade eller verifierade.

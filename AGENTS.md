@@ -9,7 +9,8 @@
 - 0.1.3 kraschar vid import av `web.py` rad 123, innan Influx-anrop, eftersom installerad FastAPI saknar `add_event_handler`. 0.1.4 använder FastAPI `lifespan` för att starta och stoppa bakgrundsarbete. Inget belägg för att kraschen berodde på Influx.
 - Windows hade inte `Europe/Stockholm` i systemets zoneinfo. `tzdata` finns därför i båda kravfilerna.
 - Lokalt 2026-11-28: `python -m pytest -q` i projektets venv gav **11 passed, 1 deprecation warning** med FastAPI 0.165.0. Testerna omfattar uppstart och HTML/HTTP, simulerad InfluxDB via lokal HTTP-server med rätt/fel autentisering, bakgrundsimport, paus/återupptagning, omstart och cursor, hemlighetsmaskning i status, månadsstatistik, 23/25-timmars DST, mätarlucka/reset samt källkonflikt och filimport. Varningen gäller nuvarande TestClient/httpx-kombination; testerna passerar.
-- Båda Docker-byggena lyckades lokalt (`.` och `ha_tariffkollen`). HA-bilden startade med Uvicorn, `GET /` och `GET /jobs/status` gav HTTP 200. CI bygger HA-bilden och gör samma startkontroll. Detta verifierar inte Home Assistant Supervisor, Ingress eller verklig Influx-anslutning.
+- Båda Docker-byggena lyckades lokalt (`.` och `ha_tariffkollen`). HA-bilden startade med Uvicorn, `GET /` och `GET /jobs/status` gav HTTP 200. CI för publicerad 0.1.4-commit passerade både `pytest` och `addon-smoke`.
+- Home Assistant Supervisor visade 0.1.4 som installerad. Appen startades och Ingress/dashboard visades. Befintlig SQLite-historik för ett tidigare verifierat dygn visade 24/24 timmar, 0 luckor och samma energitotal före och efter en kontrollerad omstart. Verklig Influx-inloggning, ny bakgrundsimport och cursor-resume i HA är ännu inte retestade i 0.1.4.
 
 ### Verifierad miljö och mätdata
 
@@ -26,7 +27,7 @@
 
 ### Kvarstående tester och nästa arbete
 
-1. Efter publicering av 0.1.4: kontrollera CI på exakt commit. På användarens HA: installera/uppdatera appen, kontrollera Ingress och startlogg, testa befintlig Influx-inloggning, paus/återuppta och omstart med bevarad SQLite/cursor. Be endast användaren om denna slutliga integration när release och automatiska tester är klara. Ingen verklig HA-miljö finns i den lokala testmiljön.
+1. Nästa HA-integration: testa befintlig Influx-inloggning med läsanvändaren, starta bakgrundsimport, kontrollera paus/återuppta och cursor efter omstart. Supervisor, Ingress och bevarad SQLite-historik är redan verifierade. Användaren behöver själv ange eller godkänna användning av sina Influx-uppgifter; inga credentials ska föras in i repo eller chatt.
 2. Bekräfta Influx TLS-transport, rättigheterna för `/data/influx-job.json`, och att status aldrig röjer lösenord. Verifiera automatisk synk över en hel månad mot HA Energy samt luckor och omimport.
 3. Hämta och spara anonymiserade, verkliga API-payloads och officiella tariffdefinitioner före kostnadsmotorn. Verifiera produkt, giltighetsperiod, kalender, effektpeak, pris och moms. Den tidigare adaptern är bara rå JSON-hämtning/cache.
 4. Förbättra källproveniens, importkonflikter och kvalitetsetiketter; definiera nätägarprioritet. Lägg test för dåliga Influx-svar och långvarigt nätverksavbrott. Undersök feltext i worker utan att exponera credentials.
