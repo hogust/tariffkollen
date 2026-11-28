@@ -1,5 +1,10 @@
 # Ändringslogg
 
+## 0.1.11
+
+- Stöd för Influx-serier som loggar vid ändring. Med `influx_change_only` kan en tom timme räknas som 0 kWh om lika mätvärden omsluter timmen inom ett dygn.
+- Manuell historikimport visar antalet punkter i varje saknad timme och närmaste mätvärden före och efter.
+
 ## 0.1.10
 
 - Influx-importen hämtar mätpunkter upp till ett dygn utanför varje importblock. Det hjälper vid loggade nolltimmar nära blockgränsen. Gränsen för interpolation när räknaren ändras är fortfarande tio minuter.

@@ -17,6 +17,7 @@ Jämför Göteborg Energi Elnäts tidsindelade villatariff med timprispiloten p�
 | `influx_url` | InfluxDB-serverns adress, inklusive `http://` eller `https://` och vid behov port. En befintlig installation kan använda adressen från sitt sparade importjobb. |
 | `influx_username`, `influx_password` | Inloggningen för läsanvändaren. |
 | `influx_key_file` | Alternativ till inloggningsfälten. Ange filnamnet på en lokal JSON-fil i HA:s SSL-mapp med fälten `username` och `password`. Filen har företräde. |
+| `influx_change_only` | Aktivera om Influx bara sparar förändringar för importräknaren. En timme utan punkt kan då räknas som 0 kWh om samma värde finns på båda sidor inom ett dygn. Läs om berörda månader efter ändringen. |
 
 Öppna sedan **Inställningar** i Tariffkollen. Välj databas (normalt `homeassistant`), testa anslutningen och starta automatisk import. Lämna formulärets inloggningsfält tomma om du har konfigurerat inloggningen i HA. Vid serverbyte behöver du pausa jobbet och spara anslutningen på nytt.
 
