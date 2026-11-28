@@ -1,5 +1,10 @@
 # Ändringslogg
 
+## 0.1.14
+
+- Grupperade staplade kostnadsstaplar med gemensam kr-skala och komponentfärger.
+- Inkluderar explicit märkt reservprisscenario januari–oktober 2026 och publicerade oktoberpriser.
+
 ## 0.1.13
 
 - Jämför ett månadsintervall med två kostnadsstaplar per månad på samma skala.
