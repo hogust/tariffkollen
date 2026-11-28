@@ -56,3 +56,7 @@ Användaren kräver grupperade staplade staplar med fast avgift, överföring oc
 - Ordinarie PR går fortfarande till main. Kontrollera CI, testa PR-versionen i Dev och dokumentera resultat innan stabil merge. Kopiera aldrig autentiseringsuppgifter eller privata timvärden till GitHub. Dev använder egen Influx-läsanslutning och egen SQLite. Säker export/import av historik återstår.
 - Plotly 6.5.0 paketeras lokalt via Python-paketet. Gemensam charts.js används för månadsgrafen. Nästa steg: kostnadsanalys per timme/dygn/vecka/månad och realtidsjämförelse av båda tarifferna med grupperade staplar och ackumulerat/periodkostnad. Grafisk omarbetning följer. Ingen fiktiv timtaxa för tidsindelad månadseffekt.
 - CI för tidigare PR #9-head: 23 passerade, ett gammalt test krävde uteslutning av reservpriser; HA Docker smoke passerade. Testet uppdaterat; ny CI måste kontrolleras. Livepris och visuell verifiering kvarstår.
+
+## History transfer
+
+Stable 0.1.13.1 (PR #10) merged after successful pytest and addon smoke checks. Dev 0.1.14-dev.2 includes the same transfer code and tests. Export from stable Datakällor, import JSON in Dev; no credentials or job state transferred. Never upload private export to GitHub. Dev combined build and real HA import still need verification. PR #9 passed CI before history transfer merged; reconcile with main before merging it.
