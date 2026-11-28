@@ -23,6 +23,7 @@ README beskriver installation och användning. AGENTS innehåller utvecklingsreg
 - Beräkna timenergi från räknardifferens. Godkänn loggade nolltimmar när båda timgränserna kan fastställas. En helt ologgad timme får inget nollvärde. Vid ändrad räknare gör långa luckor och reset timvärdet osäkert. Den preliminära gränsen för interpolation vid ändring är tio minuter.
 - CSV/XLSX kan komplettera historiken. Nuvarande sammanslagning prioriterar `file:` och flaggar konflikter. På sikt ska verifierade nätägarvärden ha högst prioritet och källan gå att följa per timme. Samma filnamn återanvänder i dag käll-ID.
 - Ordinarie import använder högst sju dagars block och väntar tio minuter efter timskiftet. Omläsning körs när det ordinarie jobbet är ikapp, har en egen sparad position och kompletterar endast helt tomma timmar. Äldre jobb kan innehålla okrypterade inloggningsuppgifter i `/data/influx-job.json` med Linux-behörighet 0600. Nya jobb kan använda HA-konfiguration eller en lokal JSON-fil via appens skrivskyddade SSL-mapp.
+- Importen läser upp till ett dygn utanför blockets gränser för att kunna fastställa loggade nolltimmar. Omläsningens `repair.unresolved_reasons` räknar luckor som kvarstår efter skrivning. `missing_samples` avser timmar utan punkter i importräknaren. `missing_boundary` betyder att punkter finns men att en timgräns inte kan fastställas. `counter_decreased` och `changing_counter_gap` anger sjunkande räknare respektive för lång lucka vid ändring.
 
 ## Tariff och prisdata
 

@@ -1,5 +1,10 @@
 # Ändringslogg
 
+## 0.1.10
+
+- Influx-importen hämtar mätpunkter upp till ett dygn utanför varje importblock. Det hjälper vid loggade nolltimmar nära blockgränsen. Gränsen för interpolation när räknaren ändras är fortfarande tio minuter.
+- Omläsning räknar kvarvarande luckor efter orsak, inklusive timmar utan punkter i importräknaren och timmar med osäkra timgränser.
+
 ## 0.1.9
 
 - Databasen kan anges i HA-konfigurationen med `influx_database`. Webbformuläret fyller i server och databas automatiskt och använder den lokala inloggningen.

@@ -28,4 +28,4 @@ def test_logged_changing_counter_cannot_allocate_energy_across_a_long_gap():
     samples = [(t, 5000), (t + timedelta(minutes=30), 5200), (t + timedelta(hours=1), 5200)]
     rows, gaps = counter_hours(samples, t, t + timedelta(hours=1))
     assert not rows
-    assert gaps == {t: "reset_or_gap"}
+    assert gaps == {t: "changing_counter_gap"}

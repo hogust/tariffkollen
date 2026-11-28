@@ -1,10 +1,11 @@
 """Persistent background import, one bounded interval at a time."""
 import os, json, threading
+from collections import Counter
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from .influx import Influx
 from .influx_settings import configured_credentials, configured_database
-from .meter import counter_hours
+from .meter import COUNTER_CONTEXT, counter_hours
 from .store import Store
 from .core import LOCAL
 
@@ -93,8 +94,8 @@ def repair_chunk(snapshot):
     source = f'influx:{snapshot["database"]}:Wh:total_import'
     try:
         client = job_client(snapshot)
-        samples = client.samples("Wh", "total_import", start-timedelta(minutes=10), end+timedelta(minutes=10))
-        rows, _ = counter_hours(samples, start, end, source=source)
+        samples = client.samples("Wh", "total_import", start-COUNTER_CONTEXT, end+COUNTER_CONTEXT)
+        rows, gaps = counter_hours(samples, start, end, source=source)
         with lock:
             current = load()
             if stop.is_set() or not current.get("enabled") or current.get("repair") != repair:
@@ -104,10 +105,14 @@ def repair_chunk(snapshot):
                 recovered = db.fill_missing(rows)
                 if repair.get("replace"):
                     db.put(rows)
+                covered = {row.start for row in db.read(start, end)}
             finally:
                 db.close()
+            reasons = Counter(repair.get("unresolved_reasons", {}))
+            reasons.update(reason for hour, reason in gaps.items() if hour not in covered)
             current["repair"].update(cursor=end.isoformat(), recovered=repair["recovered"] + recovered,
                                      recalculated=repair.get("recalculated", 0) + len(rows),
+                                     unresolved_reasons=dict(reasons),
                                      state="done" if end.isoformat() == repair["end"] else "running")
             save(current)
     except Exception:
@@ -141,7 +146,7 @@ def run():
                 wake.wait(60)
                 continue
             client=job_client(s)
-            samples=client.samples("Wh","total_import",a-timedelta(minutes=10),b+timedelta(minutes=10))
+            samples=client.samples("Wh","total_import",a-COUNTER_CONTEXT,b+COUNTER_CONTEXT)
             rows,gaps=counter_hours(samples,a,b,source=f'influx:{s["database"]}:Wh:total_import')
             with lock:
                 current=load()

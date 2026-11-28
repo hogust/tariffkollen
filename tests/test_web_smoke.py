@@ -49,8 +49,9 @@ def test_repair_fills_logged_zero_without_replacing_existing_hours(tmp_path, mon
         def __init__(self, *args):
             pass
 
-        def samples(self, *args):
-            return [(start + timedelta(minutes=m), 1000) for m in (0, 35, 75, 120)]
+        def samples(self, measurement, entity, lower, upper):
+            readings = [(start + timedelta(minutes=m), 1000) for m in (-35, 35, 75, 155)]
+            return [(hour, value) for hour, value in readings if lower <= hour <= upper]
 
     monkeypatch.setattr(jobs, "Influx", FakeInflux)
     jobs.queue_repair("2026-11")
@@ -58,6 +59,7 @@ def test_repair_fills_logged_zero_without_replacing_existing_hours(tmp_path, mon
     status = jobs.status()
     assert status["repair"]["state"] == "done"
     assert status["repair"]["recovered"] == 1
+    assert status["repair"]["unresolved_reasons"] == {}
     assert status["cursor"] == end.isoformat()
     db = Store(db_path)
     try:
