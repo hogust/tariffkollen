@@ -8,7 +8,8 @@ from .core import Hour, expected_hours
 # This fetch window does not extend the interpolation limit for changing values.
 COUNTER_CONTEXT = timedelta(days=1)
 
-def counter_hours(samples, start, end, max_gap=timedelta(minutes=10), source="influx"):
+def counter_hours(samples, start, end, max_gap=timedelta(minutes=10), source="influx",
+                  change_only=False):
     """Bound changing counters conservatively and retain logged flat intervals."""
     if max_gap <= timedelta(0):
         raise ValueError("max_gap must be positive")
@@ -38,6 +39,11 @@ def counter_hours(samples, start, end, max_gap=timedelta(minutes=10), source="in
         b = a+timedelta(hours=1)
         first, last = bisect_left(ts, a), bisect_left(ts, b)
         if first == last:
+            if (change_only and 0 < first < len(ts)
+                    and ts[first] - ts[first - 1] <= COUNTER_CONTEXT
+                    and data[ts[first - 1]] == data[ts[first]]):
+                rows.append(Hour(a, 0, source))
+                continue
             gaps[a] = "missing_samples"
             continue
         x,y = boundary(a),boundary(b)

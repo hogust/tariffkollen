@@ -29,3 +29,16 @@ def test_logged_changing_counter_cannot_allocate_energy_across_a_long_gap():
     rows, gaps = counter_hours(samples, t, t + timedelta(hours=1))
     assert not rows
     assert gaps == {t: "changing_counter_gap"}
+
+
+def test_change_only_counter_requires_equal_nearby_flanks():
+    t = datetime(2026, 11, 3, 10, tzinfo=timezone.utc)
+    end = t + timedelta(hours=1)
+    before = t - timedelta(minutes=15)
+    after = end + timedelta(minutes=20)
+    rows, gaps = counter_hours([(before, 5000), (after, 5000)], t, end, change_only=True)
+    assert [row.kwh for row in rows] == [0]
+    assert not gaps
+    for samples in ([(before, 5000), (after, 5001)], [(before, 5000)],
+                    [(before - timedelta(days=1), 5000), (after, 5000)]):
+        assert counter_hours(samples, t, end, change_only=True)[1] == {t: "missing_samples"}

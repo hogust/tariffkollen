@@ -13,6 +13,10 @@ def configured_database():
             or read_options().get("influx_database") or "").strip()
 
 
+def change_only_counter():
+    return read_options().get("influx_change_only") is True
+
+
 def configured_credentials(server, read_saved_server, options_path=Path("/data/options.json"),
                            key_directory=Path("/ssl")):
     options = read_options(options_path)

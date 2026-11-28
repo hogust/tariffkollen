@@ -13,7 +13,7 @@ from .importer import read_hours
 
 from . import jobs
 from .api import GridAPI
-from .influx_settings import configured_database, read_options
+from .influx_settings import change_only_counter, configured_database, read_options
 from .gothenburg import FIXED_SEK, month_bounds, monthly_cost, pilot_cost, pilot_price_environment
 
 @asynccontextmanager
@@ -149,6 +149,7 @@ def discover(base_url:str=Form(...),database:str=Form(...),username:str=Form("")
 
 @app.post("/influx/sync")
 def sync(start:str=Form(...),end:str=Form(...),measurement:str=Form(...),entity:str=Form(...),base_url:str=Form(...),database:str=Form(...),username:str=Form(""),password:str=Form("")):
+    from bisect import bisect_left
     from datetime import timedelta, timezone
     from .meter import COUNTER_CONTEXT, counter_hours
     from .core import hour_key
@@ -161,11 +162,28 @@ def sync(start:str=Form(...),end:str=Form(...),measurement:str=Form(...),entity:
         if entity not in ("total_import","sensor.total_import"):
             raise ValueError("Only cumulative total_import in Wh is supported")
         samples=client.samples(measurement,entity,a-COUNTER_CONTEXT,b+COUNTER_CONTEXT)
-        rows,gaps=counter_hours(samples,a,b,source=f"influx:{database}:{measurement}:{entity}")
+        rows,gaps=counter_hours(samples,a,b,source=f"influx:{database}:{measurement}:{entity}",
+                                change_only=change_only_counter())
         s=store()
         try: s.put(rows)
         finally: s.close()
-        return {"samples":len(samples),"imported_hours":len(rows),"missing_hours":len(gaps),"known_kwh":sum(r.kwh for r in rows),"gaps":[{"hour":t.isoformat(),"reason":reason} for t,reason in gaps.items()]}
+        ordered = sorted(samples)
+        timestamps = [time for time, _ in ordered]
+
+        def reading(index):
+            if 0 <= index < len(ordered):
+                time, value = ordered[index]
+                return {"time": time.isoformat(), "wh": value}
+            return None
+
+        details = []
+        for hour, reason in gaps.items():
+            first = bisect_left(timestamps, hour)
+            last = bisect_left(timestamps, hour + timedelta(hours=1))
+            details.append({"hour": hour.isoformat(), "reason": reason, "samples": last - first,
+                            "before": reading(first - 1), "after": reading(last)})
+        return {"samples":len(samples),"imported_hours":len(rows),"missing_hours":len(gaps),
+                "known_kwh":sum(r.kwh for r in rows),"gaps":details}
     except ValueError as e:
         raise HTTPException(400,str(e))
     except Exception:

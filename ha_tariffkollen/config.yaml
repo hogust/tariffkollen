@@ -1,5 +1,5 @@
 name: Tariffkollen
-version: "0.1.10"
+version: "0.1.11"
 slug: tariffkollen
 description: Jämför elnätstariffer
 url: https://github.com/hogust/tariffkollen
@@ -18,12 +18,14 @@ map:
   - type: ssl
     read_only: true
 options:
+  influx_change_only: false
   influx_url: ""
   influx_database: ""
   influx_username: ""
   influx_password: ""
   influx_key_file: ""
 schema:
+  influx_change_only: bool
   influx_url: str?
   influx_database: str?
   influx_username: str?

@@ -4,7 +4,7 @@ from collections import Counter
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from .influx import Influx
-from .influx_settings import configured_credentials, configured_database
+from .influx_settings import change_only_counter, configured_credentials, configured_database
 from .meter import COUNTER_CONTEXT, counter_hours
 from .store import Store
 from .core import LOCAL
@@ -95,7 +95,7 @@ def repair_chunk(snapshot):
     try:
         client = job_client(snapshot)
         samples = client.samples("Wh", "total_import", start-COUNTER_CONTEXT, end+COUNTER_CONTEXT)
-        rows, gaps = counter_hours(samples, start, end, source=source)
+        rows, gaps = counter_hours(samples, start, end, source=source, change_only=change_only_counter())
         with lock:
             current = load()
             if stop.is_set() or not current.get("enabled") or current.get("repair") != repair:
@@ -147,7 +147,8 @@ def run():
                 continue
             client=job_client(s)
             samples=client.samples("Wh","total_import",a-COUNTER_CONTEXT,b+COUNTER_CONTEXT)
-            rows,gaps=counter_hours(samples,a,b,source=f'influx:{s["database"]}:Wh:total_import')
+            rows,gaps=counter_hours(samples,a,b,source=f'influx:{s["database"]}:Wh:total_import',
+                                   change_only=change_only_counter())
             with lock:
                 current=load()
                 if not current.get("enabled") or current.get("cursor")!=s["cursor"] or current.get("password")!=s["password"]: continue
