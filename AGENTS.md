@@ -49,3 +49,10 @@ README beskriver installation och användning. AGENTS innehåller utvecklingsreg
 
 ### Nästa ändring (0.1.14)
 Användaren kräver grupperade staplade staplar med fast avgift, överföring och effekt per tariff och månad. Inkludera tillgängliga förpilotpriser, med tydlig skillnad mellan simulerad historik och reservprisscenario. Kontrollera särskilt oktobergränsen och att inga preview-priser används. Lokala körtester inte genomförda i Chat-läge; CI och HA-verifiering återstår.
+
+## HA-utvecklingskanal
+
+- `develop` är en testkanal baserad på aktuell PR. Lägg till förrådet med suffix `#develop` i HA. Utvecklingskanalen har en separat appslug, paneltitel och datakatalog. Ändringar av kanalens identitet får aldrig mergeas till main. Behåll samma dev-slug över uppdateringar och höj dev-versionen för varje ny testbuild.
+- Ordinarie PR går fortfarande till main. Kontrollera CI, testa PR-versionen i Dev och dokumentera resultat innan stabil merge. Kopiera aldrig autentiseringsuppgifter eller privata timvärden till GitHub. Dev använder egen Influx-läsanslutning och egen SQLite. Säker export/import av historik återstår.
+- Plotly 6.5.0 paketeras lokalt via Python-paketet. Gemensam charts.js används för månadsgrafen. Nästa steg: kostnadsanalys per timme/dygn/vecka/månad och realtidsjämförelse av båda tarifferna med grupperade staplar och ackumulerat/periodkostnad. Grafisk omarbetning följer. Ingen fiktiv timtaxa för tidsindelad månadseffekt.
+- CI för tidigare PR #9-head: 23 passerade, ett gammalt test krävde uteslutning av reservpriser; HA Docker smoke passerade. Testet uppdaterat; ny CI måste kontrolleras. Livepris och visuell verifiering kvarstår.
