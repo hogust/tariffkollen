@@ -34,7 +34,7 @@
 <div id="data" hidden><h1>Datakällor</h1><section><h2>Importera timvärden</h2><form action="import" method="post" enctype="multipart/form-data"><label>Fil<input type="file" name="file" accept=".csv,.xlsx" required></label><label>Tidskolumn<input name="timestamp_column" value="time" required></label><label>Värdekolumn<input name="value_column" value="energy" required></label><label>Enhet<select name="unit"><option>kWh</option><option>Wh</option><option>kW</option><option>W</option></select></label><label>CSV-avgränsare<input name="delimiter" value=";" maxlength="1"></label><p class="muted">Tidszon krävs. Effekt måste vara timmedelvärde.</p><button>Importera</button></form></section></div>
 <div id="settings" hidden><h1>Inställningar</h1><section><h2>InfluxDB</h2><p class="muted">Ange servern i appens konfiguration i Home Assistant. En tidigare sparad server visas automatiskt.</p><form action="influx/test" method="post"><label>Server<input name="base_url" value="__INFLUX_SERVER__" required></label><label>Databas<input name="database" value="__INFLUX_DATABASE__" required></label><details><summary>Manuell inloggning (valfritt)</summary><label>Användare<input name="username" autocomplete="username"></label><label>Lösenord<input type="password" name="password" autocomplete="current-password"></label></details><button>Testa anslutning</button><button type="submit" formaction="influx/discover">Hitta sensorer</button><button type="submit" formaction="jobs/configure">Spara och starta automatisk import</button></form><h2>Automatisk import</h2><progress id="jobprogress" max="100" value="0"></progress><pre id="jobstatus"></pre><form action="jobs/control" method="post"><button name="enabled" value="false">Pausa</button> <button name="enabled" value="true">Återuppta</button></form><form action="jobs/repair" method="post"><label>Månad att läsa om<input type="month" name="month"></label><label><input type="checkbox" name="replace" value="true" style="display:inline;width:auto"> Uppdatera även redan sparade Influx-värden</label><button name="scope" value="month">Läs om vald månad</button> <button name="scope" value="history">Läs om hela historiken</button><p class="muted">Använder den sparade anslutningen. Filimporterade värden bevaras.</p></form><p>Manuell import använder inloggningen i HA-konfigurationen eller det sparade jobbet om formulärets inloggningsfält är tomma. Importera högst 7 dagar åt gången.</p><form action="influx/sync" method="post"><label>Mätserie<input name="measurement" value="Wh" required></label><label>Entity ID<input name="entity" value="total_import" required></label><label>Från<input name="start" placeholder="2026-11-01T00:00:00+01:00" required></label><label>Till<input name="end" placeholder="2026-11-02T00:00:00+01:00" required></label><button>Importera historik</button></form></section></div>
 <section id="result" hidden aria-live="polite"><h2>Resultat</h2><pre></pre></section></main>
-<script>
+<script src="assets/plotly.js"></script><script src="assets/charts.js"></script><script>
 const historyPanel = document.querySelector('#history section');
 const coverageChart = document.createElement('div');
 coverageChart.setAttribute('aria-live', 'polite');
@@ -126,67 +126,11 @@ function chartValues(data) {
 function tariffChart(months, money) {
   const chart = document.getElementById('tariff-chart');
   chart.replaceChildren();
-  const legend = document.createElement('p');
-  for (const [kind,label] of [['fixed','Fast avgift'],['transfer','Överföring'],['effect','Effekt']]) {
-    const swatch = document.createElement('span');
-    swatch.className = 'tariff-key tariff-' + kind;
-    legend.append(swatch, label);
-  }
-  const note = document.createElement('p');
-  note.textContent = 'T = tidsindelad, P = timpris. Samma skala (kr inklusive moms). Ljusare staplar är delbelopp eller kostnad hittills; okända komponenter visas inte som noll. Reservpris är ett separat statiskt scenario.';
-  const plot = document.createElement('div');
-  plot.className = 'tariff-plot';
-  const axis = document.createElement('div');
-  axis.className = 'tariff-axis';
-  const groups = document.createElement('div');
-  groups.className = 'tariff-groups';
-  const rawMax = Math.max(1, ...months.flatMap(chartValues).filter(value => value !== null));
-  const step = Math.max(1, Math.ceil(rawMax / 4 / Math.pow(10, Math.floor(Math.log10(rawMax / 4)))) * Math.pow(10, Math.floor(Math.log10(rawMax / 4))));
-  const maximum = step * 4;
-  for(let i=4;i>=0;i--) { const tick=document.createElement('span');tick.textContent=money.format(i*step);axis.append(tick); }
-  for (const data of months) {
-    const group = document.createElement('div');
-    group.className = 'tariff-group';
-    const bars = document.createElement('div');
-    bars.className = 'tariff-bars';
-    const labels = document.createElement('div');
-    labels.className = 'tariff-labels';
-    chartValues(data).forEach((amount, index) => {
-      const model = index ? data.pilot : data;
-      const bar = document.createElement('div');
-      const provisional = model?.total_sek == null;
-      bar.className = 'tariff-bar' + (provisional ? ' provisional' : '');
-      bar.style.height = 100 * Math.max(0, amount ?? 0) / maximum + '%';
-      const parts = [['fixed','Fast avgift',model?.fixed_sek],['transfer','Överföring',model?.known_transfer_sek],['effect','Effekt',index ? model?.known_effect_sek : model?.effect_sek]];
-      if (amount !== null) {
-        const sum = parts.reduce((s,p)=>s+Math.max(0,p[2]??0),0);
-        for (const [kind,name,value] of parts) {
-          if (value == null || value <= 0) continue;
-          const segment=document.createElement('span');
-          segment.className='tariff-'+kind;
-          segment.style.height=100*value/(sum||1)+'%';
-          segment.title=name+': '+money.format(value);
-          bar.append(segment);
-        }
-      }
-      const label = document.createElement('span');
-      const name = index ? (['reserve','mixed_reserve'].includes(model?.price_basis) ? 'P (reserv)' : model?.simulation ? 'P (sim.)' : 'P') : 'T';
-      label.textContent = name + ': ' + (amount === null ? 'Saknas' : money.format(amount));
-      if (amount !== null && provisional) label.textContent += model.period_total_sek == null ? ' (delbelopp)' : ' (hittills)';
-      bar.setAttribute('role','img');
-      bar.setAttribute('aria-label', label.textContent+'; '+parts.map(p=>p[1]+': '+(p[2]==null?'saknas':money.format(p[2]))).join(', '));
-      bars.append(bar);
-      labels.append(label);
-    });
-    const detail = document.createElement('button');
-    detail.type = 'button';
-    detail.textContent = data.month;
-    detail.onclick = () => showTariffDetails(data, money);
-    group.append(bars, labels, detail);
-    groups.append(group);
-  }
-  plot.append(axis,groups);
-  chart.append(legend,note,plot);
+  const note=document.createElement('p');
+  note.textContent='Randig stapel: timpris. Ljusare staplar är preliminära eller delbelopp. Reservpriser är ett separat scenario. Klicka på en stapel för detaljer.';
+  const plot=document.createElement('div');
+  chart.append(note,plot);
+  TariffCharts.costs(plot,months,row=>showTariffDetails(row,money)).catch(()=>{plot.textContent='Diagrammet kunde inte visas.'});
 }
 
 function showTariffDetails(data, money) {
