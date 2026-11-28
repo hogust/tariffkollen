@@ -3,7 +3,7 @@
 Jämför Göteborg Energi Elnäts tariffer på samma förbrukningsprofil, historiskt och för innevarande månad.
 
 ## Status
-Planeringsfas. Ingen körbar implementation eller verifierad installation ännu.
+Grundläggande Pythonmoduler finns. Ingen komplett webbapp eller verifierad installation ännu.
 
 ## Planerad funktionalitet
 - CSV/XLSX-import av timenergi och tariffpriser.
@@ -25,3 +25,6 @@ InfluxDB-anslutning ska vara konfigurerbar med separat läsanvändare. Ange ener
 - https://www.goteborgenergi.se/utvecklarportal/prishistorik
 
 Se AGENTS.md för utvecklingsplan och överlämning.
+
+## Implementation status — 2026-11-28
+Core hourly calculations, SQLite alternative-source storage, strict CSV/XLSX import and raw Grid Tariff API client now exist. GitHub Actions runs pytest on pushes; results not yet inspected. Local test instructions: `python -m pip install pytest openpyxl` then `python -m pytest`. These instructions are not yet locally verified. Import requires offset-aware hourly timestamps (naive Excel timestamps currently rejected), and W/kW inputs must be hourly averages. API payloads and tariff rules not yet verified live. Next: InfluxDB adapter with gap detection, price cache, tariff interpretation and web UI. No HA connection tested.
