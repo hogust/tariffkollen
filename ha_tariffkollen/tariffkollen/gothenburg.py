@@ -72,7 +72,7 @@ def monthly_cost(month, level, observations, cutoff=None):
 
 
 def pilot_price_environment(month):
-    if "2021-09" <= month <= "2025-12":
+    if "2021-09" <= month <= "2026-10":
         return "uat"
     if month in ("2026-11", "2026-12"):
         return "production"
@@ -82,7 +82,7 @@ def pilot_price_environment(month):
 def pilot_cost(api, month, level, observations, cutoff=None):
     environment = pilot_price_environment(month)
     if level not in (6, 10, 14) or environment is None:
-        return {"message": "Simulerade timpriser finns för september 2021–december 2025 samt november 2026. Pilotpriser gäller från december 2026. Välj 6, 10 eller 14 kW."}
+        return {"message": "Timpriser finns från september 2021; reservpriser 2026 är ett separat scenario. Välj 6, 10 eller 14 kW."}
 
     start, end = month_bounds(month)
     period_end = max(start, min(end, cutoff)) if cutoff is not None else end
@@ -114,16 +114,27 @@ def pilot_cost(api, month, level, observations, cutoff=None):
 
     if any(component["price"]["currency"] != "SEK" for component in (fixed, transfer)):
         raise ValueError("Unexpected pilot currency")
-    payload = api.prices(product, start, period_end)
-    if payload["currency"] != "SEK" or payload["unit"] != "kW":
-        raise ValueError("Unexpected hourly price unit")
+    # October straddles the UAT/production boundary at Swedish local midnight.
+    switch = datetime(2026, 10, 31, tzinfo=NORMAL_TIME)
     prices = {}
-    for entry in payload["actual"]:
-        hour = hour_key(datetime.fromisoformat(entry["start"]))
-        stop = hour_key(datetime.fromisoformat(entry["end"]))
-        if not start <= hour < period_end or stop - hour != timedelta(hours=1) or hour in prices:
-            raise ValueError("Unexpected or duplicate price interval")
-        prices[hour] = sek(entry)
+    intervals = [(api, start, period_end)]
+    if start < switch < period_end:
+        from .api import GridAPI
+        intervals = [(api, start, switch), (GridAPI("production"), switch, period_end)]
+    for client, a, b in intervals:
+        payload = client.prices(product, a, b)
+        if payload["currency"] != "SEK" or payload["unit"] != "kW":
+            raise ValueError("Unexpected hourly price unit")
+        for entry in payload["actual"]:
+            hour = hour_key(datetime.fromisoformat(entry["start"]))
+            stop = hour_key(datetime.fromisoformat(entry["end"]))
+            if not a <= hour < b or stop - hour != timedelta(hours=1) or hour in prices:
+                raise ValueError("Unexpected or duplicate price interval")
+            prices[hour] = sek(entry)
+    price_basis = ("simulated" if month < "2026-01" else
+                   "reserve" if month < "2026-10" else
+                   "mixed_reserve" if month == "2026-10" else
+                   "published_prelaunch" if month == "2026-11" else "pilot")
 
     rows, conflicts = monthly_rows(observations)
     for hour in conflicts:
@@ -136,7 +147,8 @@ def pilot_cost(api, month, level, observations, cutoff=None):
     subtotal = round(fixed_sek + transfer_sek + effect, 2) if not missing else None
     return {
         "product": product, "tariff_id": tariff["id"],
-        "simulation": month < "2026-12", "price_environment": environment,
+        "simulation": month < "2026-12", "price_environment": "mixed" if len(intervals)>1 else environment,
+        "price_basis": price_basis,
         "missing_price_hours": sum(hour not in prices for hour in hours),
         "matched_hours": matched,
         "fixed_sek": round(fixed_sek, 2),

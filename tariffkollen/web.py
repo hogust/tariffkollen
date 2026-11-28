@@ -292,3 +292,15 @@ def tariff_month(month: str, level: int, compare: bool = False):
         if result["period_total_sek"] is not None and pilot.get("period_total_sek") is not None:
             result["pilot_difference_sek"] = round(pilot["period_total_sek"] - result["period_total_sek"], 2)
     return result
+
+
+@app.get("/assets/plotly.js")
+def plotly_asset():
+    from plotly.offline import get_plotlyjs
+    from fastapi.responses import Response
+    return Response(get_plotlyjs(), media_type="application/javascript", headers={"Cache-Control":"public, max-age=86400"})
+
+@app.get("/assets/charts.js")
+def chart_asset():
+    from fastapi.responses import FileResponse
+    return FileResponse(Path(__file__).with_name("charts.js"), media_type="application/javascript")
