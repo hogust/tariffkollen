@@ -30,9 +30,9 @@ Jämför Göteborg Energi Elnäts tidsindelade villatariff med timprispiloten p�
 
 ### Prisperioder
 
-Välj från- och tillmånad under **Tariffer**. Varje månad får två staplar på samma skala och en knapp för kostnadsdetaljer. För pågående månad visas kostnad hittills med hela den fasta månadsavgiften och preliminära rörliga avgifter. Timmar efter importens normala brytpunkt räknas som återstående timmar.
+Välj från- och tillmånad under **Tariffer**. Varje månad får två grupperade, staplade staplar på samma kr-skala (fast avgift, överföring och effekt) och en knapp för kostnadsdetaljer. För pågående månad visas kostnad hittills med hela den fasta månadsavgiften och preliminära rörliga avgifter. Timmar efter importens normala brytpunkt räknas som återstående timmar.
 
-Den tidsindelade modellen använder 2026 års prislista som referens även för äldre månader. Timprispiloten stöder 6, 10 och 14 kW. Hösten 2021 till slutet av 2025 använder simulerade UAT-priser. November 2026 visas som en simulering med publicerade produktionspriser. Pilotavtalet gäller från december 2026. Januari–oktober 2026 saknar pilotjämförelse i appen.
+Den tidsindelade modellen använder 2026 års prislista som referens även för äldre månader. Timprispiloten stöder 6, 10 och 14 kW. Hösten 2021 till slutet av 2025 använder simulerade UAT-priser. November 2026 visas som en simulering med publicerade produktionspriser. Pilotavtalet gäller från december 2026. Januari–28 oktober 2026 använder UAT-reservpriser som ett uttryckligen märkt statiskt jämförelsescenario, inte historik. Oktober kombinerar reservpriser med UAT:s publicerade priser 29–30 oktober och produktionspriser från 31 oktober.
 
 ## Kör fristående med Docker
 
