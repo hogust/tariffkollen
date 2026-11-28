@@ -40,3 +40,6 @@ User confirmed the previous Docker UI rendered locally, but did not test functio
 
 ## Home Assistant OS test deployment
 Added repository.yaml and ha_tariffkollen/config.yaml, Dockerfile and copied application source for Supervisor build context. Version 0.1.1, ingress port 8000, persistent /data. Private repository access is unresolved; do not change visibility without approval. Public repository can be added via Settings > Apps (Add-ons) > App store > Repositories. Build and ingress not tested. Source duplication is temporary: synchronize ha_tariffkollen source on every release and bump config version; automate this before further releases. Influx connection test only, no sync yet. Do not expose port publicly. Next verify HA installation and ingress, then implement sync.
+
+## 0.1.2
+User confirmed HA ingress and Influx connection. Added read-only sensor discovery (both entity tag spellings), FIRST/LAST bounds and manual historical import of cumulative total_import in Wh, max seven days per request, explicit timezone, 10-minute conservative gap policy. Credentials remain in browser form only; no persistent configuration or automatic incremental sync yet. Confirm measurement unit before import. Both source copies updated. No runtime tests performed for this release. Refresh HA store and update to 0.1.2.
