@@ -1,5 +1,6 @@
 """Initial local web UI; manual dynamic-price comparison only."""
 import os, tempfile
+from contextlib import asynccontextmanager
 from pathlib import Path
 from datetime import datetime
 from html import escape
@@ -9,7 +10,17 @@ from .store import Store
 from .core import merge_hours, missing_hours, expected_hours
 from .importer import read_hours
 
-app=FastAPI(title="Tariffkollen")
+from . import jobs
+
+@asynccontextmanager
+async def lifespan(app):
+    jobs.start_worker()
+    try:
+        yield
+    finally:
+        jobs.stop_worker()
+
+app=FastAPI(title="Tariffkollen", lifespan=lifespan)
 def store():
     path=Path(os.environ.get("TARIFFKOLLEN_DB","data/tariffkollen.sqlite"))
     path.parent.mkdir(parents=True,exist_ok=True)
@@ -118,10 +129,6 @@ def sync(start:str=Form(...),end:str=Form(...),measurement:str=Form(...),entity:
     except Exception:
         raise HTTPException(502,"Historical import failed")
 
-
-from . import jobs
-app.add_event_handler("startup",jobs.start_worker)
-app.add_event_handler("shutdown",jobs.stop_worker)
 
 @app.post("/jobs/configure")
 def configure_job(base_url:str=Form(...),database:str=Form(...),username:str=Form(""),password:str=Form("")):

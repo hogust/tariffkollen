@@ -8,5 +8,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install pytest openpyxl
-      - run: python -m pytest
+      - run: pip install -r requirements.txt pytest httpx
+      - run: python -m pytest -q
+  addon-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t tariffkollen:smoke ha_tariffkollen
+      - run: docker run -d --name tariffkollen-smoke -p 127.0.0.1:18000:8000 tariffkollen:smoke
+      - name: Check startup and dashboard
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18000/jobs/status | grep -q '^{}$'; then
+              curl --fail --silent http://127.0.0.1:18000/ | grep -q Tariffkollen
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs tariffkollen-smoke
+          exit 1

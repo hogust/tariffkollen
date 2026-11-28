@@ -81,8 +81,15 @@ def run():
             stop.wait(60)
 def start_worker():
     global worker
+    if worker is not None and worker.is_alive():
+        return
     stop.clear()
     worker=threading.Thread(target=run,daemon=True)
     worker.start()
 def stop_worker():
+    global worker
     stop.set()
+    if worker is not None:
+        worker.join(timeout=65)
+        if not worker.is_alive():
+            worker=None

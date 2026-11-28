@@ -1,11 +1,51 @@
 # AGENTS.md
 
+## Aktuell överlämning — 2026-11-28, kandidat 0.1.4
+
+**Läs detta avsnitt först.** Äldre anteckningar längre ned är utvecklingshistorik; deras uppgifter om att tester inte körts gäller inte längre. Källan är `main` i `https://github.com/hogust/tariffkollen`. Projektet är en HA OS-app via Ingress och en lokal Docker-app. `ha_tariffkollen/` är Supervisorns byggkontext. Rotens `tariffkollen/` och appens `ha_tariffkollen/tariffkollen/` måste vara byte-identiska vid varje release; `tests/test_web_smoke.py::test_packaged_source_matches_root` stoppar CI vid drift. Även `requirements.txt` kontrolleras. SQLite i `/data` ska bevaras vid uppdatering. Ingen migrering eller radering av databasen ingår i 0.1.4.
+
+### Bekräftat fel och åtgärd
+
+- 0.1.3 kraschar vid import av `web.py` rad 123, innan Influx-anrop, eftersom installerad FastAPI saknar `add_event_handler`. 0.1.4 använder FastAPI `lifespan` för att starta och stoppa bakgrundsarbete. Inget belägg för att kraschen berodde på Influx.
+- Windows hade inte `Europe/Stockholm` i systemets zoneinfo. `tzdata` finns därför i båda kravfilerna.
+- Lokalt 2026-11-28: `python -m pytest -q` i projektets venv gav **11 passed, 1 deprecation warning** med FastAPI 0.165.0. Testerna omfattar uppstart och HTML/HTTP, simulerad InfluxDB via lokal HTTP-server med rätt/fel autentisering, bakgrundsimport, paus/återupptagning, omstart och cursor, hemlighetsmaskning i status, månadsstatistik, 23/25-timmars DST, mätarlucka/reset samt källkonflikt och filimport. Varningen gäller nuvarande TestClient/httpx-kombination; testerna passerar.
+- Båda Docker-byggena lyckades lokalt (`.` och `ha_tariffkollen`). HA-bilden startade med Uvicorn, `GET /` och `GET /jobs/status` gav HTTP 200. CI bygger HA-bilden och gör samma startkontroll. Detta verifierar inte Home Assistant Supervisor, Ingress eller verklig Influx-anslutning.
+
+### Verifierad miljö och mätdata
+
+- HA OS; InfluxDB 1.x add-on 5.0.2 med autentisering. Databas `homeassistant`. Befintlig anslutning i 0.1.2 fungerar med användarens uppgifter. Faktisk TLS-transport mellan add-ons behöver kontrolleras på HA. Förvara aldrig riktiga uppgifter i repo eller tester.
+- Primär energikälla är ackumulerad `Wh/total_import`, Wh. `W/aktuellt_natutbyte` har ej verifierad teckenkonvention; använd den inte som importenergi eller i tariffberäkning ännu.
+- Användaren har verifierat ett helt lokalt dygn mot HA Energy för samma energisensor, utan luckor. Exakta privata mätvärden och tidsstämplar finns i Work-konversationen och hör inte hemma i det publika repot. Den kontrollen gjordes i en tidigare version, inte mot 0.1.4.
+
+### Aktuella beslut och begränsningar
+
+- Läs endast från InfluxDB. `total_import` differenseras till timenergi. UTC internt, Europe/Stockholm för fakturering och 23/25-timmarsdygn. Interpolation till timgräns tillåts bara över högst 10 minuter (preliminär gräns). Längre luckor och mätarreset blir saknade timmar, aldrig nollor.
+- Filimport CSV/XLSX kan komplettera timmar. Nuvarande policy ger `file:` företräde framför Influx vid konflikt och rapporterar konflikttimmar, men nätägarens debiteringsvärden ska långsiktigt ha högst prioritet. Proveniens och kvalitet behöver bli starkare; samma filnamn återanvänder käll-ID.
+- 0.1.3-arbetaren hämtar högst sju dagar per chunk från första hela timmen. Cursor och credentials sparas okrypterat i `/data/influx-job.json` med mode 0600 på Linux; detta ska skyddas med HA:s filbehörigheter och aldrig committas. Retry sker efter 60 s, nya timmar tas först med 10 min fördröjning. Saknade historiska timmar återförsöks inte automatiskt. Endast en workerprocess får köras. Månadsstatistik är JSON, inte fakturaunderlag.
+- Det finns ännu ingen verifierad tariffkostnad. Göteborg Energi Elnäts tidsdifferentierade modell kontra timprispilot ska jämföras både historiskt och för löpande månad, men officiella tariffregler och faktiska API-payloads måste verifieras före beräkning. Tidigare rå API-adapter är inte liveverifierad. Skilj faktisk giltig prisversion från simulerad historik och demo. Fasta/energi/effektavgifter, moms, skatt, toppdefinition och täckning ska redovisas separat. Inga osäkra värden får se ut som faktiska kostnader.
+
+### Kvarstående tester och nästa arbete
+
+1. Efter publicering av 0.1.4: kontrollera CI på exakt commit. På användarens HA: installera/uppdatera appen, kontrollera Ingress och startlogg, testa befintlig Influx-inloggning, paus/återuppta och omstart med bevarad SQLite/cursor. Be endast användaren om denna slutliga integration när release och automatiska tester är klara. Ingen verklig HA-miljö finns i den lokala testmiljön.
+2. Bekräfta Influx TLS-transport, rättigheterna för `/data/influx-job.json`, och att status aldrig röjer lösenord. Verifiera automatisk synk över en hel månad mot HA Energy samt luckor och omimport.
+3. Hämta och spara anonymiserade, verkliga API-payloads och officiella tariffdefinitioner före kostnadsmotorn. Verifiera produkt, giltighetsperiod, kalender, effektpeak, pris och moms. Den tidigare adaptern är bara rå JSON-hämtning/cache.
+4. Förbättra källproveniens, importkonflikter och kvalitetsetiketter; definiera nätägarprioritet. Lägg test för dåliga Influx-svar och långvarigt nätverksavbrott. Undersök feltext i worker utan att exponera credentials.
+5. Uppdatera README och detta dokument vid varje release med faktisk testning och begränsningar. Uppdatera båda källkodskopiorna samtidigt; kör `python -m pytest -q` och bygg HA-kontext före versionshöjning. Dubbla kopior behövs med nuvarande HA-byggkontext.
+
+### Arbetskommandon
+
+Lokalt: `python -m pip install -r requirements.txt pytest httpx` och `python -m pytest -q`. App: `docker compose up --build`. HA-bygge: `docker build ha_tariffkollen`. CI finns i `.github/workflows/test.yml`. Använd `.gitignore` för `/data`, venv och lokala hemligheter. Inga lösenord eller tokens i commits, testloggar eller ChatGPT-överlämning.
+
+---
+
+## Tidigare utvecklingsanteckningar
+
 ## Uppdrag och status
 Tariffkollen jämför elnätstariffer, särskilt tidsdifferentierad effektavgift mot timpris. 2026-11-28: grundläggande Pythonmoduler implementerade; testresultat ännu ej verifierade. Läs README.md och aktuell kod innan arbete.
 
 ## Arkitektur och krav
 - Separera tariffmotor, datainsamling, persistens och webbgränssnitt. Föreslagen stack Python/pandas/FastAPI/SQLite/Plotly, Docker Compose, HA OS-app med Ingress.
-- InfluxDB 1.x/InfluxQL initialt, verifiera faktisk version. Konfigurerbara anslutningar och mätserier; endast läsning. Ursprunglig miljö: HA OS, InfluxDB add-on 5.0.2, internt hostname a0d7b954-influxdb, port 8086 och databas homeassistant är antaganden. Energi: sensor.total_import (Wh, ackumulerad). Effekt: sensor.aktuellt_natutbyte (W, verifiera tecken). Ingen direkt åtkomst till databasen ännu; historik okänd.
+- InfluxDB 1.x/InfluxQL initialt, verifiera faktisk version. Konfigurerbara anslutningar och mätserier; endast läsning. Ursprunglig miljö: HA OS och InfluxDB add-on 5.0.2. Energi: sensor.total_import (Wh, ackumulerad). Effekt: sensor.aktuellt_natutbyte (W, verifiera tecken). Denna äldre anteckning gjordes före användarens anslutnings- och historikverifiering.
 - Inventera första/sista mätvärde, samplingsintervall, luckor, mätarreset och felvärden. Timenergi från räknardifferens med korrekt gränshantering; tidsviktad importeffekt som alternativ, inte nettoutbyte utan teckenkontroll. UTC internt, Europe/Stockholm för tariffkalender, 23/25 timmar vid DST.
 - CSV/XLSX ska kunna fylla luckor. Bevara ursprung, kvalitet och konfliktinformation per timme; prioritera verifierade debiteringsvärden enligt konfigurerbar policy. Skriv inte tillbaka till InfluxDB. Saknade värden får aldrig implicit bli noll. Markera osäkra beräkningar.
 - Valbara tariffversioner och referensmodell. Historisk backtest med uttryckligen vald prisversion kontra löpande kostnad med faktiskt giltig version. Fasta, energi- och effektavgifter separat; moms och energiskatt transparent. Visa täckning och luckor även i priser. Prognoser separat från faktisk kostnad.

@@ -1,5 +1,23 @@
 # Tariffkollen
 
+## Aktuellt: 0.1.4
+
+0.1.4 rättar uppstartskraschen i HA-appen genom att använda FastAPI lifespan för bakgrundsarbetaren. Lokal verifiering 2026-11-28: 11 Python-tester passerar; både vanlig Docker-bild och HA-appens byggkontext bygger; HA-bilden startar och svarar med HTTP 200 på dashboard och jobbstatus. CI testar uppstart och synk mellan de två källkodskopiorna. Riktig HA Supervisor/Ingress och användarens InfluxDB kan bara sluttestas i användarens installation. Ingen kostnadsjämförelse är ännu verifierad.
+
+### Start och test
+
+- Lokal app: `docker compose up --build` och öppna `http://localhost:8000`.
+- HA OS: lägg till `https://github.com/hogust/tariffkollen` som appförråd och installera/uppdatera Tariffkollen. Appen kör via Ingress och sparar SQLite samt importstatus i `/data`.
+- Tester: `python -m pip install -r requirements.txt pytest httpx` följt av `python -m pytest -q`.
+
+InfluxDB-servern måste matcha `TARIFFKOLLEN_INFLUX_URL`; databasen är normalt `homeassistant`. Den automatiska importen använder `Wh/total_import` och sparar autentiseringsuppgifter i `/data/influx-job.json` med Linux-behörighet 0600, okrypterat. Använd en separat läsanvändare. Skrivning till Influx sker inte. Långa mätluckor blir saknade timmar. Dashboardens demo visar enbart syntetiska belopp.
+
+För verifierade mätvärden, beslut, öppna frågor och slutliga HA-testkrav, se [AGENTS.md](AGENTS.md).
+
+---
+
+## Tidigare projektbeskrivning
+
 Jämför Göteborg Energi Elnäts tariffer på samma förbrukningsprofil, historiskt och för innevarande månad.
 
 ## Status
