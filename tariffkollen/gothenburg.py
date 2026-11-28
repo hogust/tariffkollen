@@ -36,31 +36,38 @@ def monthly_rows(observations):
     )
 
 
-def monthly_cost(month, level, observations):
+def monthly_cost(month, level, observations, cutoff=None):
     start, end = month_bounds(month)
+    period_end = max(start, min(end, cutoff)) if cutoff is not None else end
     rows, conflicts = monthly_rows(observations)
-    hours = list(expected_hours(start, end))
+    hours = list(expected_hours(start, period_end))
+    full_hours = len(list(expected_hours(start, end)))
     conflict_hours = set(conflicts)
     missing = [hour for hour in hours if hour not in rows]
     peak_hours = [hour for hour in hours if high_price(hour)]
     missing_peak = sum(hour not in rows or hour in conflict_hours for hour in peak_hours)
-    peak = None if missing_peak else (
-        daily_peak_average(rows[hour] for hour in peak_hours) if peak_hours else 0
-    )
+    peak = None
+    if not missing_peak:
+        if not peak_hours:
+            peak = 0
+        elif len({hour.astimezone(NORMAL_TIME).date() for hour in peak_hours}) >= 3:
+            peak = daily_peak_average(rows[hour] for hour in peak_hours)
     energy = sum(rows[hour].kwh for hour in hours if hour in rows)
     fixed = FIXED_SEK[level]
     transfer = energy * 0.065
     effect = peak * 135 if peak is not None else None
+    subtotal = round(fixed + transfer + effect, 2) if hours and effect is not None and not missing and not conflicts else None
     return {
         "month": month, "price_year": 2026, "power_level_kw": level,
         "source": SOURCE, "includes_vat": True,
         "expected_hours": len(hours), "missing_hours": len(missing),
+        "month_hours": full_hours, "remaining_hours": full_hours - len(hours),
+        "period_end": period_end.isoformat(), "period_total_sek": subtotal,
         "conflicting_hours": len(conflicts), "unresolved_high_price_hours": missing_peak,
         "known_energy_kwh": energy, "peak_average_kw": peak,
         "fixed_sek": fixed, "known_transfer_sek": round(transfer, 2),
         "effect_sek": round(effect, 2) if effect is not None else None,
-        "total_sek": round(fixed + transfer + effect, 2)
-        if effect is not None and not missing and not conflicts else None,
+        "total_sek": subtotal if period_end == end else None,
     }
 
 
@@ -72,12 +79,15 @@ def pilot_price_environment(month):
     return None
 
 
-def pilot_cost(api, month, level, observations):
+def pilot_cost(api, month, level, observations, cutoff=None):
     environment = pilot_price_environment(month)
     if level not in (6, 10, 14) or environment is None:
         return {"message": "Simulerade timpriser finns för september 2021–december 2025 samt november 2026. Pilotpriser gäller från december 2026. Välj 6, 10 eller 14 kW."}
 
     start, end = month_bounds(month)
+    period_end = max(start, min(end, cutoff)) if cutoff is not None else end
+    if period_end == start:
+        return {"message": "Månaden har inga avslutade timmar ännu."}
     product = f"GN{level}KWST"
     catalog = api.tariffs()
     tariff, = (entry for entry in catalog["tariffs"]
@@ -104,25 +114,26 @@ def pilot_cost(api, month, level, observations):
 
     if any(component["price"]["currency"] != "SEK" for component in (fixed, transfer)):
         raise ValueError("Unexpected pilot currency")
-    payload = api.prices(product, start, end)
+    payload = api.prices(product, start, period_end)
     if payload["currency"] != "SEK" or payload["unit"] != "kW":
         raise ValueError("Unexpected hourly price unit")
     prices = {}
     for entry in payload["actual"]:
         hour = hour_key(datetime.fromisoformat(entry["start"]))
         stop = hour_key(datetime.fromisoformat(entry["end"]))
-        if not start <= hour < end or stop - hour != timedelta(hours=1) or hour in prices:
+        if not start <= hour < period_end or stop - hour != timedelta(hours=1) or hour in prices:
             raise ValueError("Unexpected or duplicate price interval")
         prices[hour] = sek(entry)
 
     rows, conflicts = monthly_rows(observations)
     for hour in conflicts:
         rows.pop(hour)
-    effect, missing = dynamic_cost(rows, prices, start, end)
-    hours = list(expected_hours(start, end))
+    effect, missing = dynamic_cost(rows, prices, start, period_end)
+    hours = list(expected_hours(start, period_end))
     matched = len(hours) - len(missing)
     fixed_sek = sek(fixed["price"]) / 12
-    transfer_sek = sum(row.kwh for row in rows.values()) * sek(transfer["price"])
+    transfer_sek = sum(rows[hour].kwh for hour in hours if hour in rows) * sek(transfer["price"])
+    subtotal = round(fixed_sek + transfer_sek + effect, 2) if not missing else None
     return {
         "product": product, "tariff_id": tariff["id"],
         "simulation": month < "2026-12", "price_environment": environment,
@@ -131,5 +142,6 @@ def pilot_cost(api, month, level, observations):
         "fixed_sek": round(fixed_sek, 2),
         "known_transfer_sek": round(transfer_sek, 2),
         "known_effect_sek": round(effect, 2) if matched else None,
-        "total_sek": round(fixed_sek + transfer_sek + effect, 2) if not missing else None,
+        "period_total_sek": subtotal,
+        "total_sek": subtotal if period_end == end else None,
     }

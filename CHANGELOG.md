@@ -1,5 +1,10 @@
 # Ändringslogg
 
+## 0.1.13
+
+- Jämför ett månadsintervall med två kostnadsstaplar per månad på samma skala.
+- Visar kostnad hittills och preliminär effektavgift för pågående månad. Återstående timmar redovisas separat från luckor i avslutade timmar.
+
 ## 0.1.12
 
 - Ändringsloggning räknar en ökning till timmen där det nya värdet registrerades och flaggar timmar över 20 kWh.
