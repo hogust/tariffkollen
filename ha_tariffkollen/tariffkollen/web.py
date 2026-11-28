@@ -117,3 +117,42 @@ def sync(start:str=Form(...),end:str=Form(...),measurement:str=Form(...),entity:
         raise HTTPException(400,str(e))
     except Exception:
         raise HTTPException(502,"Historical import failed")
+
+
+from . import jobs
+app.add_event_handler("startup",jobs.start_worker)
+app.add_event_handler("shutdown",jobs.stop_worker)
+
+@app.post("/jobs/configure")
+def configure_job(base_url:str=Form(...),database:str=Form(...),username:str=Form(""),password:str=Form("")):
+    client=influx_client(base_url,database,username,password)
+    try: jobs.configure(client,base_url,database,username,password)
+    except ValueError as e: raise HTTPException(400,str(e))
+    except Exception: raise HTTPException(502,"Could not configure historical import")
+    return jobs.status()
+
+@app.get("/jobs/status")
+def job_status():
+    return jobs.status()
+
+@app.post("/jobs/control")
+def job_control(enabled:bool=Form(...)):
+    try: jobs.enable(enabled)
+    except ValueError as e: raise HTTPException(400,str(e))
+    return jobs.status()
+
+@app.get("/coverage/months")
+def monthly_coverage():
+    from .core import LOCAL
+    from datetime import timezone
+    state=jobs.status()
+    if not state: return []
+    a=datetime.fromisoformat(state["start"]).astimezone(LOCAL).replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+    end=datetime.fromisoformat(state["cursor"])
+    result=[]
+    while a.astimezone(timezone.utc)<end:
+        b=a.replace(year=a.year+(a.month==12),month=a.month%12+1)
+        row=coverage(a.isoformat(),min(b.astimezone(timezone.utc),end).isoformat())
+        result.append({"month":a.strftime("%Y-%m"),"available":row["available_hours"],"expected":row["expected_hours"],"known_kwh":row["known_kwh"]})
+        a=b
+    return result
