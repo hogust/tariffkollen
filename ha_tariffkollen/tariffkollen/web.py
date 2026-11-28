@@ -150,7 +150,7 @@ def discover(base_url:str=Form(...),database:str=Form(...),username:str=Form("")
 @app.post("/influx/sync")
 def sync(start:str=Form(...),end:str=Form(...),measurement:str=Form(...),entity:str=Form(...),base_url:str=Form(...),database:str=Form(...),username:str=Form(""),password:str=Form("")):
     from datetime import timedelta, timezone
-    from .meter import counter_hours
+    from .meter import COUNTER_CONTEXT, counter_hours
     from .core import hour_key
     base_url, database = influx_connection(base_url, database)
     client=influx_client(base_url,database,username,password)
@@ -160,7 +160,7 @@ def sync(start:str=Form(...),end:str=Form(...),measurement:str=Form(...),entity:
             raise ValueError("Select a completed interval of at most 7 days")
         if entity not in ("total_import","sensor.total_import"):
             raise ValueError("Only cumulative total_import in Wh is supported")
-        samples=client.samples(measurement,entity,a-timedelta(minutes=10),b+timedelta(minutes=10))
+        samples=client.samples(measurement,entity,a-COUNTER_CONTEXT,b+COUNTER_CONTEXT)
         rows,gaps=counter_hours(samples,a,b,source=f"influx:{database}:{measurement}:{entity}")
         s=store()
         try: s.put(rows)

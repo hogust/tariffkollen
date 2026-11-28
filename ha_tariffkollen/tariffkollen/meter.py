@@ -4,6 +4,10 @@ from datetime import timedelta, timezone
 from math import isfinite
 from .core import Hour, expected_hours
 
+# Flat counters may need observations outside the chunk to establish its edges.
+# This fetch window does not extend the interpolation limit for changing values.
+COUNTER_CONTEXT = timedelta(days=1)
+
 def counter_hours(samples, start, end, max_gap=timedelta(minutes=10), source="influx"):
     """Bound changing counters conservatively and retain logged flat intervals."""
     if max_gap <= timedelta(0):
@@ -33,19 +37,20 @@ def counter_hours(samples, start, end, max_gap=timedelta(minutes=10), source="in
     for a in expected_hours(start,end):
         b = a+timedelta(hours=1)
         first, last = bisect_left(ts, a), bisect_left(ts, b)
+        if first == last:
+            gaps[a] = "missing_samples"
+            continue
         x,y = boundary(a),boundary(b)
         if x is None or y is None:
             gaps[a]="missing_boundary"
             continue
         interior = [(t,data[t]) for t in ts[first:last] if t>a]
         points = [(a,x),*interior,(b,y)]
-        if x == y and first == last:
-            # Matching readings on either side alone do not prove logging in this hour.
-            gaps[a] = "missing_samples"
+        if any(v2 < v1 for (_,v1),(_,v2) in zip(points,points[1:])):
+            gaps[a]="counter_decreased"
             continue
-        if any(v2 < v1 or (v2 > v1 and t2-t1 > max_gap)
-               for (t1,v1),(t2,v2) in zip(points,points[1:])):
-            gaps[a]="reset_or_gap"
+        if any(v2 > v1 and t2-t1 > max_gap for (t1,v1),(t2,v2) in zip(points,points[1:])):
+            gaps[a]="changing_counter_gap"
             continue
         rows.append(Hour(a,(y-x)/1000,source))
     return rows,gaps
