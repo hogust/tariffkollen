@@ -40,3 +40,6 @@ Added repository.yaml and ha_tariffkollen/config.yaml, Dockerfile and copied app
 
 ## 0.1.2
 User confirmed HA ingress and Influx connection. Added read-only sensor discovery (both entity tag spellings), FIRST/LAST bounds and manual historical import of cumulative total_import in Wh, max seven days per request, explicit timezone, 10-minute conservative gap policy. Credentials remain in browser form only; no persistent configuration or automatic incremental sync yet. Confirm measurement unit before import. Both source copies updated. No runtime tests performed for this release. Refresh HA store and update to 0.1.2.
+
+## 0.1.3
+Background worker imports Wh/total_import in seven-day chunks from first full hour, persists cursor and credentials in influx-job.json beside SQLite (mode 0600, not encrypted), retries after 60 seconds, pauses between chunks, resumes after restart and polls for completed hours with ten-minute delay. Settings provides start/pause/resume and progress; History provides monthly coverage JSON. Missing hours are not automatically retried; manual import remains available. Single worker process only. User verified 2026-11-01 energy against HA. New release not runtime tested. Both source copies updated.
