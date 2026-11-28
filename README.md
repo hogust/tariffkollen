@@ -43,3 +43,7 @@ Kör `docker compose up --build` i repot och öppna [http://localhost:8000](http
 - [Versionshistorik](CHANGELOG.md)
 - [Utvecklingsregler och projektöverlämning](AGENTS.md)
 - [Göteborg Energis API och prishistorik](https://www.goteborgenergi.se/utvecklarportal/prishistorik)
+
+## History transfer
+
+Stable 0.1.13.1 (PR #10) merged after successful pytest and addon smoke checks. Dev 0.1.14-dev.2 includes the same transfer code and tests. Export from stable Datakällor, import JSON in Dev; no credentials or job state transferred. Never upload private export to GitHub. Dev combined build and real HA import still need verification. PR #9 passed CI before history transfer merged; reconcile with main before merging it.
