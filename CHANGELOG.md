@@ -1,5 +1,10 @@
 # Ändringslogg
 
+## 0.1.9
+
+- Databasen kan anges i HA-konfigurationen med `influx_database`. Webbformuläret fyller i server och databas automatiskt och använder den lokala inloggningen.
+- **Läs om hela historiken** går igenom allt som den ordinarie importen redan behandlat. Välj **Uppdatera även redan sparade Influx-värden** om du vill räkna om dem. Filimporterade värden bevaras.
+
 ## 0.1.8
 
 - Läs om saknade timmar för en vald månad med sparad Influx-anslutning.

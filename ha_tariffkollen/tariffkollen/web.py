@@ -13,7 +13,7 @@ from .importer import read_hours
 
 from . import jobs
 from .api import GridAPI
-from .influx_settings import read_options
+from .influx_settings import configured_database, read_options
 from .gothenburg import FIXED_SEK, month_bounds, monthly_cost, pilot_cost, pilot_price_environment
 
 @asynccontextmanager
@@ -33,7 +33,9 @@ def store():
 @app.get("/",response_class=HTMLResponse)
 def home():
     page = Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
-    return page.replace("__INFLUX_SERVER__", escape(allowed_influx_url() or "", quote=True))
+    database = configured_database() or jobs.load().get("database") or "homeassistant"
+    return (page.replace("__INFLUX_SERVER__", escape(allowed_influx_url() or "", quote=True))
+            .replace("__INFLUX_DATABASE__", escape(database, quote=True)))
 
 @app.post("/import")
 async def upload(file:UploadFile=File(...),timestamp_column:str=Form(...),value_column:str=Form(...),unit:str=Form("kWh"),delimiter:str=Form(";")):
@@ -102,9 +104,17 @@ def allowed_influx_url(options_path=Path("/data/options.json")):
     return None
 
 
+def influx_connection(base_url, database):
+    allowed = allowed_influx_url()
+    base_url = (base_url or allowed or "").rstrip("/")
+    database = configured_database() or database or jobs.load().get("database") or "homeassistant"
+    return base_url, database
+
+
 def influx_client(base_url,database,username,password):
     from .influx import Influx
     allowed = allowed_influx_url()
+    base_url, database = influx_connection(base_url, database)
     if not allowed:
         raise HTTPException(400, "Ange InfluxDB-server i appens HA-konfiguration eller TARIFFKOLLEN_INFLUX_URL.")
     if base_url.rstrip("/") != allowed:
@@ -142,6 +152,7 @@ def sync(start:str=Form(...),end:str=Form(...),measurement:str=Form(...),entity:
     from datetime import timedelta, timezone
     from .meter import counter_hours
     from .core import hour_key
+    base_url, database = influx_connection(base_url, database)
     client=influx_client(base_url,database,username,password)
     try:
         a,b=hour_key(datetime.fromisoformat(start)),hour_key(datetime.fromisoformat(end))
@@ -163,6 +174,7 @@ def sync(start:str=Form(...),end:str=Form(...),measurement:str=Form(...),entity:
 
 @app.post("/jobs/configure")
 def configure_job(base_url:str=Form(...),database:str=Form(...),username:str=Form(""),password:str=Form("")):
+    base_url, database = influx_connection(base_url, database)
     client=influx_client(base_url,database,username,password)
     try:
         saved = jobs.load()
@@ -188,9 +200,11 @@ def job_control(enabled:bool=Form(...)):
 
 
 @app.post("/jobs/repair")
-def job_repair(month: str = Form(...)):
+def job_repair(month: str = Form(""), scope: str = Form("month"), replace: bool = Form(False)):
     try:
-        jobs.queue_repair(month)
+        if scope not in ("month", "history") or (scope == "month" and not month):
+            raise ValueError("Välj en månad eller hela historiken.")
+        jobs.queue_repair(month if scope == "month" else None, replace)
     except ValueError as error:
         raise HTTPException(400, str(error))
     return jobs.status()

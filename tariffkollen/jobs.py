@@ -3,7 +3,7 @@ import os, json, threading
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from .influx import Influx
-from .influx_settings import configured_credentials
+from .influx_settings import configured_credentials, configured_database
 from .meter import counter_hours
 from .store import Store
 from .core import LOCAL
@@ -35,6 +35,9 @@ def local_credentials(server):
 
 
 def job_client(state):
+    database = configured_database()
+    if database and database != state["database"]:
+        raise ValueError("Influx database changed. Reconfigure the saved import.")
     username, password = local_credentials(state["base_url"]) or (state["username"], state["password"])
     return Influx(state["base_url"], state["database"], username or None, password)
 def configure(client,base_url,database,username,password):
@@ -58,23 +61,27 @@ def enable(value):
     wake.set()
 
 
-def queue_repair(month):
-    start = datetime.strptime(month, "%Y-%m").replace(tzinfo=LOCAL)
-    if start.strftime("%Y-%m") != month:
-        raise ValueError("Välj en giltig månad.")
-    end = start.replace(year=start.year + (start.month == 12), month=start.month % 12 + 1)
+def queue_repair(month=None, replace=False):
+    if month:
+        start = datetime.strptime(month, "%Y-%m").replace(tzinfo=LOCAL)
+        if start.strftime("%Y-%m") != month:
+            raise ValueError("Välj en giltig månad.")
+        end = start.replace(year=start.year + (start.month == 12), month=start.month % 12 + 1)
     with lock:
         state = load()
         if not state.get("enabled"):
             raise ValueError("Aktivera automatisk import först.")
         if state.get("repair", {}).get("state") in ("queued", "running"):
             raise ValueError("En omläsning pågår redan.")
-        start = max(start.astimezone(timezone.utc), datetime.fromisoformat(state["start"]))
-        end = min(end.astimezone(timezone.utc), datetime.fromisoformat(state["cursor"]))
+        first = datetime.fromisoformat(state["start"])
+        cursor = datetime.fromisoformat(state["cursor"])
+        start = max(start.astimezone(timezone.utc), first) if month else first
+        end = min(end.astimezone(timezone.utc), cursor) if month else cursor
         if end <= start:
             raise ValueError("Månaden innehåller inga tidigare behandlade timmar.")
-        state["repair"] = {"month": month, "cursor": start.isoformat(), "end": end.isoformat(),
-                           "state": "queued", "recovered": 0}
+        state["repair"] = {"month": month, "scope": "month" if month else "history",
+                           "replace": replace, "cursor": start.isoformat(), "end": end.isoformat(),
+                           "state": "queued", "recovered": 0, "recalculated": 0}
         save(state)
     wake.set()
 
@@ -95,9 +102,12 @@ def repair_chunk(snapshot):
             db = Store(os.environ.get("TARIFFKOLLEN_DB", "data/tariffkollen.sqlite"))
             try:
                 recovered = db.fill_missing(rows)
+                if repair.get("replace"):
+                    db.put(rows)
             finally:
                 db.close()
             current["repair"].update(cursor=end.isoformat(), recovered=repair["recovered"] + recovered,
+                                     recalculated=repair.get("recalculated", 0) + len(rows),
                                      state="done" if end.isoformat() == repair["end"] else "running")
             save(current)
     except Exception:
