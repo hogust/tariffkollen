@@ -1,0 +1,24 @@
+# AGENTS.md
+
+## Uppdrag och status
+Tariffkollen jämför elnätstariffer, särskilt tidsdifferentierad effektavgift mot timpris. 2026-11-28: krav dokumenterade; ingen implementation eller tester genomförda. Läs README.md och aktuell kod innan arbete.
+
+## Arkitektur och krav
+- Separera tariffmotor, datainsamling, persistens och webbgränssnitt. Föreslagen stack Python/pandas/FastAPI/SQLite/Plotly, Docker Compose, HA OS-app med Ingress.
+- InfluxDB 1.x/InfluxQL initialt, verifiera faktisk version. Konfigurerbara anslutningar och mätserier; endast läsning. Ursprunglig miljö: HA OS, InfluxDB add-on 5.0.2, internt hostname a0d7b954-influxdb, port 8086 och databas homeassistant är antaganden. Energi: sensor.total_import (Wh, ackumulerad). Effekt: sensor.aktuellt_natutbyte (W, verifiera tecken). Ingen direkt åtkomst till databasen ännu; historik okänd.
+- Inventera första/sista mätvärde, samplingsintervall, luckor, mätarreset och felvärden. Timenergi från räknardifferens med korrekt gränshantering; tidsviktad importeffekt som alternativ, inte nettoutbyte utan teckenkontroll. UTC internt, Europe/Stockholm för tariffkalender, 23/25 timmar vid DST.
+- CSV/XLSX ska kunna fylla luckor. Bevara ursprung, kvalitet och konfliktinformation per timme; prioritera verifierade debiteringsvärden enligt konfigurerbar policy. Skriv inte tillbaka till InfluxDB. Saknade värden får aldrig implicit bli noll. Markera osäkra beräkningar.
+- Valbara tariffversioner och referensmodell. Historisk backtest med uttryckligen vald prisversion kontra löpande kostnad med faktiskt giltig version. Fasta, energi- och effektavgifter separat; moms och energiskatt transparent. Visa täckning och luckor även i priser. Prognoser separat från faktisk kostnad.
+
+## API
+https://www.goteborgenergi.se/utvecklarportal/oversikt (granskat 2026-11-28). Eltariff API 0.3.2, /gridtariff/v0, /info, /tariffs/, /tariffs/{id}, /prices med product eller componentId. Verifiera faktiska JSON-svar och bas-URL före implementation. Stöd validPeriod, kalenderreferenser, costFunction, peakIdentificationSettings; okända regler ska ge tydligt fel. Dynamic: timmedeleffekt gånger timpris. Peak kan exempelvis använda tre toppar från olika dygn; läs exakt definition. Spara cache och ursprung. Skilj actual och preview. Produktion från 2026-10-31, timtariffens giltighet från 2026-12-01; UAT simulerad historik 2021-09-28–2025-12-31, reservpriser 2026-01-01–2026-10-28 ska inte användas som historik. Manuell prisimport för luckor.
+
+## Nästa steg
+1. Verifiera API-payload och tariffregler; lägg anonymiserade testfixtures.
+2. Bygg datamodell, import, Influx-adapter och datakvalitetskontroller.
+3. Implementera tariffmotor och enhetstest för månadsgräns, DST, helgdag, toppar, moms, saknade timmar och tariffversioner.
+4. Bygg dashboard, historisk analys, tariffval och datakällor; automatisk timsynk.
+5. Paketera Docker och HA Ingress; testa lokalt mot användarens HA.
+
+## Arbetsregler
+Inga hemligheter i git; använd .env.example utan credentials och ignorera lokala data. Dokumentera nya beslut och blockerare här. Uppdatera README med faktiska kör- och testkommandon när de finns. Redovisa vilka tester som verkligen körts. Använd inte fiktiva kostnader som verifierade resultat. Förslag till testkommando är pytest, ännu ej konfigurerat. Uppdatera CHANGELOG vid leveranser.
