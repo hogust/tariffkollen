@@ -66,3 +66,17 @@ def test_history_uses_uat_without_using_2026_reserve_prices():
     assert pilot_price_environment("2026-01") is None
     assert pilot_price_environment("2026-12") == "production"
     assert not high_price(datetime.fromisoformat("2024-03-29T12:00+01:00"))
+
+
+def test_november_cost_so_far_excludes_the_remaining_55_hours():
+    start, _ = month_bounds("2026-11")
+    cutoff = datetime.fromisoformat("2026-11-28T17:00+01:00")
+    rows = [Hour(hour, 1, "influx") for hour in expected_hours(start, cutoff)]
+    result = monthly_cost("2026-11", 14, rows, cutoff=cutoff)
+    assert result["expected_hours"] == 665
+    assert result["remaining_hours"] == 55
+    assert result["missing_hours"] == 0
+    assert result["unresolved_high_price_hours"] == 0
+    assert result["effect_sek"] == 135
+    assert result["period_total_sek"] == 548.23
+    assert result["total_sek"] is None

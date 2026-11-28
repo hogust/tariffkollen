@@ -3,7 +3,7 @@ import os, tempfile
 from urllib.parse import urlsplit
 from contextlib import asynccontextmanager
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html import escape
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import HTMLResponse
@@ -275,18 +275,20 @@ def tariff_month(month: str, level: int, compare: bool = False):
         raise HTTPException(400, "Välj en månad från september 2021 till december 2026.")
     if level not in FIXED_SEK:
         raise HTTPException(400, "Välj en effektnivå i prislistan.")
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=10)).replace(minute=0, second=0, microsecond=0)
     database = store()
     try:
         observations = database.read(start, end)
     finally:
         database.close()
-    result = monthly_cost(month, level, observations)
+    result = monthly_cost(month, level, observations, cutoff=cutoff)
     if compare:
         try:
-            pilot = pilot_cost(GridAPI(pilot_price_environment(month) or "production"), month, level, observations)
+            pilot = pilot_cost(GridAPI(pilot_price_environment(month) or "production"), month, level,
+                               observations, cutoff=cutoff)
         except (OSError, ValueError, KeyError, TypeError):
             pilot = {"message": "Timpriserna kunde inte hämtas eller verifieras."}
         result["pilot"] = pilot
-        if result["total_sek"] is not None and pilot.get("total_sek") is not None:
-            result["pilot_difference_sek"] = round(pilot["total_sek"] - result["total_sek"], 2)
+        if result["period_total_sek"] is not None and pilot.get("period_total_sek") is not None:
+            result["pilot_difference_sek"] = round(pilot["period_total_sek"] - result["period_total_sek"], 2)
     return result

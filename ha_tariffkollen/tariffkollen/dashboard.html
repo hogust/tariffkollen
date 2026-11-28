@@ -8,6 +8,13 @@
 .day-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.5rem;margin-top:1rem}
 .day-grid button{background:var(--bg);color:var(--ink);border:1px solid var(--line);text-align:left;padding:.6rem}
 .day-grid button[aria-pressed="true"]{outline:2px solid var(--accent)}
+.tariff-groups{display:flex;gap:1rem;overflow-x:auto;padding:.5rem .2rem 1rem}
+.tariff-group{flex:0 0 10rem;text-align:center}
+.tariff-bars{height:12rem;display:flex;gap:.35rem;align-items:flex-end;border-bottom:1px solid var(--line)}
+.tariff-bar{flex:1;min-width:0;background:#087e83;border-radius:4px 4px 0 0}
+.tariff-bar.pilot{background:#8766b5}.tariff-bar.provisional{opacity:.65}
+.tariff-labels{display:grid;grid-template-columns:1fr 1fr;gap:.3rem;font-size:.85rem;margin:.4rem 0}
+.tariff-group button{margin-top:.4rem}
 </style><header>⚡ Tariffkollen</header><main><nav id="nav"></nav>
 <div id="overview"><h1>Översikt</h1><p class="muted" id="mode">Inga verifierade kostnader ännu.</p><div class="grid" id="tiles"></div><section><h2>Kostnadsutveckling</h2><div id="chart">Aktivera demoläget för att se ett exempel.</div><button id="demo">Visa demoläge</button></section></div>
 <div id="history" hidden><h1>Historisk analys</h1><section><h2>Datatäckning</h2><button id="months" type="button">Visa månader</button><pre id="monthresult"></pre><form action="coverage" method="get"><label>Från (inklusive)<input name="start" placeholder="2025-01-01T00:00:00+01:00" required></label><label>Till (exklusive)<input name="end" placeholder="2025-02-01T00:00:00+01:00" required></label><button>Analysera</button></form></section></div>
@@ -15,13 +22,13 @@
 <h2>Göteborg Energi Elnät · Tidsindelad elnätsavgift</h2>
 <p>Den tidsindelade modellen använder 2026 års priser även för äldre månader. Beloppen inkluderar moms. Energiskatt och elhandel ligger utanför jämförelsen.</p>
 <form action="tariffs/month" method="get" id="tariff-form">
-<label>Månad<input type="month" name="month" min="2021-09" max="2026-12" required></label>
+<label>Från månad<input type="month" name="from_month" min="2021-09" max="2026-12" required></label>
+<label>Till månad<input type="month" name="to_month" min="2021-09" max="2026-12" required></label>
 <label>Avtalad effektnivå<select name="level" required><option value="">Välj effektnivå</option><option value="6">6 kW</option><option value="10">10 kW</option><option value="14">14 kW</option><option value="43">43 kW</option></select></label>
-<button>Beräkna månad</button>
-<label><input type="checkbox" name="compare" value="true" style="display:inline;width:auto"> Jämför med timprispiloten</label>
+<button>Jämför månadsintervall</button>
 </form>
-<pre id="tariff-result" aria-live="polite"></pre>
 <div id="tariff-chart" aria-live="polite"></div>
+<pre id="tariff-result" aria-live="polite"></pre>
 <p>För 6, 10 och 14 kW finns simulerade timpriser från hösten 2021 till slutet av 2025 samt för november 2026. Pilotavtalet gäller från december 2026.</p>
 </section></div>
 <div id="data" hidden><h1>Datakällor</h1><section><h2>Importera timvärden</h2><form action="import" method="post" enctype="multipart/form-data"><label>Fil<input type="file" name="file" accept=".csv,.xlsx" required></label><label>Tidskolumn<input name="timestamp_column" value="time" required></label><label>Värdekolumn<input name="value_column" value="energy" required></label><label>Enhet<select name="unit"><option>kWh</option><option>Wh</option><option>kW</option><option>W</option></select></label><label>CSV-avgränsare<input name="delimiter" value=";" maxlength="1"></label><p class="muted">Tidszon krävs. Effekt måste vara timmedelvärde.</p><button>Importera</button></form></section></div>
@@ -106,88 +113,133 @@ function chartRow(label, bar, value) {
   return row;
 }
 
-function tariffChart(data, money) {
-  const chart = document.getElementById('tariff-chart');
+function chartValues(data) {
+  if (!data.expected_hours) return [null, null];
   const pilot = data.pilot;
-  if (!pilot || pilot.message) return;
-  const models = [
-    ['Tidsindelad', data, data.effect_sek],
-    [pilot.simulation ? 'Timpris (simulering)' : 'Timpris', pilot, pilot.known_effect_sek],
+  const known = (model, effect) => model.fixed_sek + model.known_transfer_sek + (effect ?? 0);
+  return [
+    data.period_total_sek ?? known(data, data.effect_sek),
+    pilot && !pilot.message ? pilot.period_total_sek ?? known(pilot, pilot.known_effect_sek) : null,
   ];
-  const legend = document.createElement('p');
-  legend.textContent = 'Avgifter i kronor. Båda staplarna inom varje avgift har samma skala.';
-  chart.append(legend);
-  const components = [
-    ['Fast avgift', 'fixed_sek', 'fixed'],
-    ['Överföring', 'known_transfer_sek', 'transfer'],
-    ['Effekt', null, 'effect'],
-  ];
-  if (models.every(([, model]) => model.total_sek !== null)) {
-    components.push(['Månadstotal', 'total_sek', 'available']);
-  }
-  for (const [label, field, kind] of components) {
-    const values = models.map(([, model, effect]) => field ? model[field] : effect);
-    const max = Math.max(...values.map(value => value ?? 0));
-    const heading = document.createElement('h3');
-    heading.textContent = label;
-    chart.append(heading);
-    models.forEach(([name], index) => chart.append(chartRow(
-      name, chartBar([[kind, values[index] ?? 0]], max),
-      values[index] === null ? 'Saknar underlag' : money.format(values[index]),
-    )));
-  }
-  if (models.some(([, model]) => model.total_sek === null)) {
-    const note = document.createElement('p');
-    note.textContent = 'Staplarna visar tillgängliga delbelopp. Skillnad i månadskostnad kräver fullständigt underlag.';
-    chart.append(note);
-  }
 }
+
+function tariffChart(months, money) {
+  const chart = document.getElementById('tariff-chart');
+  const legend = document.createElement('p');
+  legend.textContent = 'Vänster: tidsindelad. Höger: timpris. Staplarna har samma skala. Ljusare färg visar preliminära belopp eller delbelopp.';
+  const groups = document.createElement('div');
+  groups.className = 'tariff-groups';
+  const maximum = Math.max(1, ...months.flatMap(chartValues).filter(value => value !== null));
+  for (const data of months) {
+    const group = document.createElement('div');
+    group.className = 'tariff-group';
+    const bars = document.createElement('div');
+    bars.className = 'tariff-bars';
+    bars.setAttribute('aria-hidden', 'true');
+    const labels = document.createElement('div');
+    labels.className = 'tariff-labels';
+    chartValues(data).forEach((amount, index) => {
+      const model = index ? data.pilot : data;
+      const bar = document.createElement('span');
+      const provisional = model?.total_sek == null;
+      bar.className = 'tariff-bar' + (index ? ' pilot' : '') + (provisional ? ' provisional' : '');
+      bar.style.height = 100 * Math.max(0, amount ?? 0) / maximum + '%';
+      bars.append(bar);
+      const label = document.createElement('span');
+      const name = index ? (model?.simulation ? 'Timpris (sim.)' : 'Timpris') : 'Tidsindelad';
+      label.textContent = name + ': ' + (amount === null ? 'Saknas' : money.format(amount));
+      if (amount !== null && provisional) label.textContent += model.period_total_sek == null ? ' (delbelopp)' : ' (hittills)';
+      labels.append(label);
+    });
+    const detail = document.createElement('button');
+    detail.type = 'button';
+    detail.textContent = data.month;
+    detail.onclick = () => showTariffDetails(data, money);
+    group.append(bars, labels, detail);
+    groups.append(group);
+  }
+  chart.append(legend, groups);
+}
+
+function showTariffDetails(data, money) {
+  const covered = data.expected_hours - data.missing_hours;
+  const lines = [
+    data.month,
+    `Datatäckning: ${covered} av ${data.expected_hours} timmar fram till brytpunkten`,
+    `Timmar kvar efter brytpunkten: ${data.remaining_hours}`,
+    `Timmar med källkonflikter: ${data.conflicting_hours}`,
+  ];
+  if (!data.expected_hours) {
+    lines.push('Månaden har inga avslutade timmar ännu.');
+  } else {
+    lines.push(
+      `Fast avgift för hela månaden: ${money.format(data.fixed_sek)}`,
+      `Överföring för kända timmar: ${money.format(data.known_transfer_sek)}`,
+      data.effect_sek === null
+        ? (data.unresolved_high_price_hours
+          ? `Effektavgift saknas: ${data.unresolved_high_price_hours} avslutade högpristimmar behöver verifieras.`
+          : 'Effektavgiften kräver högpristimmar från tre olika dygn.')
+        : `${data.remaining_hours ? 'Preliminär effektavgift' : 'Effektavgift'}: ${money.format(data.effect_sek)}`,
+      data.period_total_sek === null ? 'Komplett belopp kräver fullständiga timvärden.'
+        : `${data.remaining_hours ? 'Kostnad hittills' : 'Månadstotal'}: ${money.format(data.period_total_sek)}`,
+    );
+  }
+  const pilot = data.pilot;
+  if (pilot) {
+    lines.push('', pilot.simulation ? 'Timprispilot · simulering före avtalsstart' : 'Timprispilot');
+    if (pilot.message) {
+      lines.push(pilot.message);
+    } else {
+      lines.push(
+        `Timmar med både pris och mätvärde: ${pilot.matched_hours} av ${data.expected_hours}`,
+        `Avslutade timmar utan fastställt pris: ${pilot.missing_price_hours}`,
+        `Fast avgift för hela månaden: ${money.format(pilot.fixed_sek)}`,
+        `Överföring för kända timmar: ${money.format(pilot.known_transfer_sek)}`,
+        pilot.known_effect_sek === null ? 'Effektavgift saknar underlag.' : `Effektavgift för matchade timmar: ${money.format(pilot.known_effect_sek)}`,
+        pilot.period_total_sek === null ? 'Komplett belopp kräver fullständiga priser och timvärden.'
+          : `${data.remaining_hours ? 'Kostnad hittills' : 'Månadstotal'}: ${money.format(pilot.period_total_sek)}`,
+      );
+      if (data.pilot_difference_sek !== undefined) {
+        lines.push(`Skillnad ${data.remaining_hours ? 'hittills' : 'för månaden'}: ${money.format(data.pilot_difference_sek)}`);
+      }
+    }
+  }
+  document.getElementById('tariff-result').textContent = lines.join('\n');
+}
+
 tariffForm.addEventListener('submit', async event => {
   event.preventDefault();
   event.stopImmediatePropagation();
   const result = document.getElementById('tariff-result');
-  document.getElementById('tariff-chart').replaceChildren();
-  result.textContent = 'Beräknar…';
+  const chart = document.getElementById('tariff-chart');
+  const button = tariffForm.querySelector('button');
+  const form = new FormData(tariffForm);
+  const start = form.get('from_month');
+  const end = form.get('to_month');
+  chart.replaceChildren();
+  if (start > end) {
+    result.textContent = 'Från månad måste komma före eller vara samma som till månad.';
+    return;
+  }
+  button.disabled = true;
   try {
-    const query = new URLSearchParams(new FormData(tariffForm));
-    const response = await fetch('tariffs/month?' + query);
-    const data = await response.json();
-    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Kontrollera månad och effektnivå.');
-    const money = new Intl.NumberFormat('sv-SE', {style: 'currency', currency: 'SEK'});
-    const covered = data.expected_hours - data.missing_hours;
-    const lines = [
-      `Datatäckning: ${covered} av ${data.expected_hours} timmar`,
-      `Timmar med källkonflikter: ${data.conflicting_hours}`,
-      `Fast avgift: ${money.format(data.fixed_sek)}`,
-      `Överföring för kända timmar: ${money.format(data.known_transfer_sek)}`,
-      data.effect_sek === null
-        ? `Effektavgift saknas: ${data.unresolved_high_price_hours} högpristimmar behöver verifieras.`
-        : `Effektavgift: ${money.format(data.effect_sek)}`,
-      data.total_sek === null ? 'Månadstotal kräver fullständiga timvärden.' : `Månadstotal: ${money.format(data.total_sek)}`,
-    ];
-    const pilot = data.pilot;
-    if (pilot) {
-      lines.push('', pilot.simulation ? 'Timprispilot · simulering före avtalsstart' : 'Timprispilot');
-      if (pilot.message) {
-        lines.push(pilot.message);
-      } else {
-        lines.push(
-          `Timmar med både pris och mätvärde: ${pilot.matched_hours} av ${data.expected_hours}`,
-          `Timmar utan fastställt pris: ${pilot.missing_price_hours}`,
-          `Fast avgift: ${money.format(pilot.fixed_sek)}`,
-          `Överföring för kända timmar: ${money.format(pilot.known_transfer_sek)}`,
-          pilot.known_effect_sek === null ? 'Effektavgift saknar underlag.' : `Effektavgift för matchade timmar: ${money.format(pilot.known_effect_sek)}`,
-          pilot.total_sek === null ? 'Månadstotal kräver fullständiga priser och timvärden.' : `Månadstotal: ${money.format(pilot.total_sek)}`,
-        );
-        if (data.pilot_difference_sek !== undefined) {
-          lines.push(`Skillnad mot tidsindelad avgift: ${money.format(data.pilot_difference_sek)}`);
-        }
-      }
+    const months = [];
+    for (const date = new Date(start + '-01T00:00Z'); date.toISOString().slice(0, 7) <= end; date.setUTCMonth(date.getUTCMonth() + 1)) {
+      const month = date.toISOString().slice(0, 7);
+      result.textContent = 'Beräknar ' + month + '…';
+      const query = new URLSearchParams({month, level: form.get('level'), compare: 'true'});
+      const response = await fetch('tariffs/month?' + query);
+      const data = await response.json();
+      if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Kontrollera månad och effektnivå.');
+      months.push(data);
     }
-    result.textContent = lines.join('\n');
-    tariffChart(data, money);
+    const money = new Intl.NumberFormat('sv-SE', {style: 'currency', currency: 'SEK'});
+    tariffChart(months, money);
+    showTariffDetails(months[months.length - 1], money);
   } catch (error) {
     result.textContent = 'Beräkningen misslyckades. ' + error.message;
+  } finally {
+    button.disabled = false;
   }
 });
 for(const [id,label] of Object.entries(pages)){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{for(const k of Object.keys(pages))document.getElementById(k).hidden=k!==id;document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));document.getElementById('result').hidden=true};document.getElementById('nav').append(b)}document.querySelector('nav button').click();
