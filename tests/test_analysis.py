@@ -46,3 +46,21 @@ def test_allocation_and_peaks():
     assert sum(d["verified_top"] for d in report["days"])==3
     report=peak_days("2025-01",[],b)
     assert report["incomplete"] and report["effect_sek"] is None
+
+
+def test_cumulative_known_subtotal_survives_missing_hour():
+    from datetime import timezone
+    records=[]
+    for h,v in enumerate((1,None,2)):
+        records.append((datetime(2025,1,1,h,tzinfo=timezone.utc),{
+            "fixed_sek":200 if h==0 else 0,"known_transfer_sek":v,
+            "effect_sek":0,"energy_kwh":v,
+            "pilot":{"fixed_sek":200 if h==0 else 0,"known_transfer_sek":v,
+                     "known_effect_sek":v,"price_basis":"simulated"}}))
+    result=aggregate(records,"hour",True)
+    assert result[-1]["total_sek"] is None
+    assert result[-1]["partial"]
+    assert result[-1]["known_subtotal_sek"]==203
+    assert result[-1]["partial_known_transfer_sek"]==3
+    assert result[-1]["pilot"]["total_sek"] is None
+    assert result[-1]["pilot"]["known_subtotal_sek"]==206
