@@ -43,3 +43,5 @@ Kör `docker compose up --build` i repot och öppna [http://localhost:8000](http
 - [Versionshistorik](CHANGELOG.md)
 - [Utvecklingsregler och projektöverlämning](AGENTS.md)
 - [Göteborg Energis API och prishistorik](https://www.goteborgenergi.se/utvecklarportal/prishistorik)
+
+Månadstäckning utgår från sparade timvärden även utan Influx-jobb. Dev.3 verifierades visuellt av användaren: alla tolv månader och kostnadskomponenter visas. Regressionstest för importerad historik tillagt; ny CI och HA-verifiering återstår.
