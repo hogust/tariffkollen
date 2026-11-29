@@ -61,3 +61,7 @@ Fix analysis form handler incorrectly inserted inside external Plotly script. Mo
 ## Dev 0.1.14-dev.7
 
 Kostnadsanalys: grupperade staplar och ackumulerade kostnadslinjer på sekundär Y-axel. Stapellägen: rörliga avgifter (överföring och timprisets effekt), bokförda förändringar, jämn fördelning (fast avgift per hel månads timmar, tidsindelad effekt per avslutade timmar i beräkningsperioden). Linjer visar bokförda förändringar i valt intervall, inte omräknad fördelning; vid start mitt i månad ingår inte tidigare kostnader. Separat dygnstoppsdiagram per tariffmånad med topp-3 och medelvärde, saknade högpristimmar markeras som ofullständigt. Nya tester tillagda; CI och HA ännu ej verifierade. Realtidsvyn och källprioritering återstår.
+
+## Dev 0.1.14-dev.8
+
+Cachekorrigering: dashboard skickas med no-store, charts.js får innehållsbaserad SHA-256-version i URL och no-cache/must-revalidate. Användaren bekräftade att Dev.7 fungerar i inkognitoläge men inte i vanlig webbläsare. Båda web.py-kopiorna är identiska. HA-verifiering av cachekorrigeringen återstår.
