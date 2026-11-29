@@ -26,3 +26,23 @@ def test_dst_hour_labels_distinct():
     result=aggregate(records,"hour")
     assert len(result)==2
     assert result[0]["month"]!=result[1]["month"]
+
+
+def test_allocation_and_peaks():
+    from tariffkollen.analysis import peak_days
+    a,b=month_bounds("2025-01")
+    hours=list(expected_hours(a,b))
+    rows=[Hour(h,1,"influx") for h in hours]
+    pilot={"hourly_prices":dict.fromkeys(hours,.5),"transfer_rate":.06,"fixed_unrounded":200,"price_basis":"simulated"}
+    actual=aggregate(interval_rows("2025-01",6,rows,pilot,b),"month")[0]
+    allocated=aggregate(interval_rows("2025-01",6,rows,pilot,b,allocation="allocated"),"month")[0]
+    variable=aggregate(interval_rows("2025-01",6,rows,pilot,b,allocation="variable"),"month")[0]
+    assert abs(actual["total_sek"]-allocated["total_sek"])<.01
+    assert abs(actual["pilot"]["total_sek"]-allocated["pilot"]["total_sek"])<.01
+    assert variable["fixed_sek"]==variable["effect_sek"]==0
+    report=peak_days("2025-01",rows,b)
+    assert report["average_kw"]==1
+    assert report["effect_sek"]==135
+    assert sum(d["verified_top"] for d in report["days"])==3
+    report=peak_days("2025-01",[],b)
+    assert report["incomplete"] and report["effect_sek"] is None
