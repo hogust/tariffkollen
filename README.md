@@ -73,3 +73,7 @@ Cachekorrigering: dashboard skickas med no-store, charts.js får innehållsbaser
 ## Dev 0.1.14-dev.10
 
 Översikt visar delbelopp (≈) när alla kostnadskomponenter har kända belopp men timdata är ofullständig. Skillnad anges som besparing eller merkostnad med timpris; preliminär jämförelse kan ändras. Ackumulerade timdiagram använder linjer, streckade vid luckor, med glesare datumetiketter och zoom; dygn/vecka behåller grupperade staplar. Aggregering bevarar kända delbelopp separat från strikta totaler. Ingen ändring av källprioritering eller debiteringsregler. Regressionstest tillagt, CI/HA ännu ej verifierade.
+
+## Dev 0.1.14-dev.11 – källprioritering
+
+Filimport har uttryckligt val av källtyp: grid: för användarverifierade nätägarvärden, file: för övriga filer. Prioritet grid, file, influx/övrigt, power:. Bara en entydig nätägarkälla (eller flera överensstämmande nätägarkällor) löser avvikelse mot lägre prioritet; övriga konflikter behåller tidigare strikta regler. Inga observationer från annan källa raderas. Samma källtyp och filnamn uppdaterar tidigare observationer. Gamla filer klassas inte om automatiskt. Källjämförelse per timme under Datakällor, max 32 dagar, visar vald källa, alla observationer, avvikelse i kWh, luckor och lösta/olösta konflikter. Källklassning är användarens intyg, inte extern autentisering. Dev.10 visuellt godkänd av användaren; Dev.11 regressionstester tillagda, CI/HA ännu ej verifierade.
