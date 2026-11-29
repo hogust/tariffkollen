@@ -59,3 +59,7 @@
 - Lokal verifiering: 11 tester passerade; båda Docker-bilderna byggdes; HA-bilden svarade HTTP 200 på dashboard och jobbstatus.
 - Efter publicering: CI passerade båda jobben. HA OS visade 0.1.4, Ingress öppnades och bevarad SQLite-historik visade full täckning före och efter omstart.
 - Kvarstår: testa Influx-inloggning och ny bakgrundsimport i HA med användarens uppgifter; tariffkostnader är inte implementerade eller verifierade.
+
+## Dev 0.1.14-dev.5 – kostnadsanalys
+
+Ny vy med datumintervall (slutdatum exklusive), timme/dygn/vecka/månad, periodkostnad eller ackumulerat inom vald period, Plotly och komponenttabell. Fast avgift bokförs vid tariffmånadens första timme. Tidsindelad effekt är förändringen av månadens toppavgift, med lägsta möjliga avgift innan tre dygn och okänd efter saknade högpristimmar. Max ett år eller 32 dagar för timvis analys. Horisontella filter. Tester tillagda, CI/HA ännu ej verifierade. Dev-only prototyp; portera via separat PR innan stabil release, behåll dev-identiteten separat. Realtidsvyn och fullständig grafisk omarbetning återstår.
