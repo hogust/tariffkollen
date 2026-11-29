@@ -229,17 +229,33 @@ def job_repair(month: str = Form(""), scope: str = Form("month"), replace: bool 
 
 @app.get("/coverage/months")
 def monthly_coverage():
-    from .core import LOCAL
-    from datetime import timezone
+    # SQLite observations are authoritative even without an Influx import job.
+    db=store()
+    try:
+        first,last=db.db.execute("SELECT MIN(start), MAX(start) FROM hours").fetchone()
+    finally:
+        db.close()
     state=jobs.status()
-    if not state: return []
-    a=datetime.fromisoformat(state["start"]).astimezone(LOCAL).replace(day=1,hour=0,minute=0,second=0,microsecond=0)
-    end=datetime.fromisoformat(state["cursor"])
+    starts=[datetime.fromisoformat(first)] if first else []
+    ends=[datetime.fromisoformat(last)+timedelta(hours=1)] if last else []
+    if state.get("start") and state.get("cursor"):
+        starts.append(datetime.fromisoformat(state["start"]))
+        ends.append(datetime.fromisoformat(state["cursor"]))
+    if not starts or max(ends)<=min(starts):
+        return []
+    a=min(starts).astimezone(LOCAL).replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+    # Include missing trailing hours of historical months and completed current hours.
+    end=(datetime.now(timezone.utc)-timedelta(minutes=10)).replace(minute=0,second=0,microsecond=0)
+    last_month=max(ends)-timedelta(microseconds=1)
+    local_last=last_month.astimezone(LOCAL)
+    next_month=local_last.replace(day=1,hour=0,minute=0,second=0,microsecond=0,
+                                 year=local_last.year+(local_last.month==12),month=local_last.month%12+1)
+    end=min(end,next_month.astimezone(timezone.utc))
     result=[]
     while a.astimezone(timezone.utc)<end:
         b=a.replace(year=a.year+(a.month==12),month=a.month%12+1)
         row=coverage(a.isoformat(),min(b.astimezone(timezone.utc),end).isoformat())
-        result.append({"month":a.strftime("%Y-%m"),"available":row["available_hours"],"expected":row["expected_hours"],"known_kwh":row["known_kwh"]})
+        result.append({"month":a.strftime("%Y-%m"),"available":row["available_hours"],"expected":row["expected_hours"],"known_kwh":row["known_kwh"],"conflicting_hours":len(row["conflicts"])})
         a=b
     return result
 
