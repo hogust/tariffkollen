@@ -79,7 +79,7 @@ def pilot_price_environment(month):
     return None
 
 
-def pilot_cost(api, month, level, observations, cutoff=None):
+def pilot_cost(api, month, level, observations, cutoff=None, include_hourly=False):
     environment = pilot_price_environment(month)
     if level not in (6, 10, 14) or environment is None:
         return {"message": "Timpriser finns från september 2021; reservpriser 2026 är ett separat scenario. Välj 6, 10 eller 14 kW."}
@@ -146,6 +146,7 @@ def pilot_cost(api, month, level, observations, cutoff=None):
     transfer_sek = sum(rows[hour].kwh for hour in hours if hour in rows) * sek(transfer["price"])
     subtotal = round(fixed_sek + transfer_sek + effect, 2) if not missing else None
     return {
+        **({"hourly_prices": prices, "transfer_rate": sek(transfer["price"]), "fixed_unrounded": fixed_sek} if include_hourly else {}),
         "product": product, "tariff_id": tariff["id"],
         "simulation": month < "2026-12", "price_environment": "mixed" if len(intervals)>1 else environment,
         "price_basis": price_basis,
