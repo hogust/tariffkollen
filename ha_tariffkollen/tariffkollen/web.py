@@ -32,10 +32,13 @@ def store():
 
 @app.get("/",response_class=HTMLResponse)
 def home():
+    from hashlib import sha256
     page = Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
+    chart_version = sha256(Path(__file__).with_name("charts.js").read_bytes()).hexdigest()[:16]
+    page = page.replace("assets/charts.js", "assets/charts.js?v=" + chart_version)
     database = configured_database() or jobs.load().get("database") or "homeassistant"
-    return (page.replace("__INFLUX_SERVER__", escape(allowed_influx_url() or "", quote=True))
-            .replace("__INFLUX_DATABASE__", escape(database, quote=True)))
+    return HTMLResponse(page.replace("__INFLUX_SERVER__", escape(allowed_influx_url() or "", quote=True))
+            .replace("__INFLUX_DATABASE__", escape(database, quote=True)), headers={"Cache-Control":"no-store"})
 
 @app.post("/import")
 async def upload(file:UploadFile=File(...),timestamp_column:str=Form(...),value_column:str=Form(...),unit:str=Form("kWh"),delimiter:str=Form(";")):
@@ -319,7 +322,7 @@ def plotly_asset():
 @app.get("/assets/charts.js")
 def chart_asset():
     from fastapi.responses import FileResponse
-    return FileResponse(Path(__file__).with_name("charts.js"), media_type="application/javascript")
+    return FileResponse(Path(__file__).with_name("charts.js"), media_type="application/javascript", headers={"Cache-Control":"no-cache, must-revalidate"})
 
 
 @app.get("/history/export")
