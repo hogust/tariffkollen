@@ -45,6 +45,39 @@ window.TariffCharts = {
       target.on('plotly_click',e=>{const row=rows.find(r=>r.month===e.points[0]?.x);if(row&&select)select(row)});
     });
   },
+  overview(target, rows, resolution) {
+    if(resolution!=='hour'){
+      const known=rows.map(row=>{
+        const fill=(m,fields)=>m?{...m,...Object.fromEntries(fields.map(k=>[k,m[k]??m['partial_'+k]??null]))}:null;
+        return {...fill(row,['fixed_sek','known_transfer_sek','effect_sek']),pilot:fill(row.pilot,['fixed_sek','known_transfer_sek','known_effect_sek'])};
+      });
+      return this.costs(target,known,null);
+    }
+    const css=getComputedStyle(document.documentElement);
+    const color=k=>css.getPropertyValue(k).trim();
+    const traces=[];
+    for(const [key,name,fill] of [['fixed','Tidsdifferentierad','#688ed7'],['pilot','Timpris','#2ba78b']]){
+      const models=rows.map(r=>key==='pilot'?r.pilot:r);
+      // Separate complete and partial traces, sharing one legend entry.
+      for(const partial of [false,true]){
+        const y=models.map((m,i)=>{
+          if(!m)return null;
+          if(!partial)return m.total_sek??null;
+          return m.total_sek==null||models[i+1]?.total_sek==null?m.known_subtotal_sek??m.total_sek??null:null;
+        });
+        traces.push({type:'scatter',mode:'lines',name:name+(partial?' · delbelopp':''),legendgroup:key,
+          x:rows.map(r=>r.month),y,line:{color:fill,width:2.5,dash:partial?'dash':'solid'},connectgaps:false,
+          hovertemplate:'%{x}<br>'+name+(partial?' · känt delbelopp':'')+': %{y:.2f} kr<extra></extra>'});
+      }
+    }
+    const ticks=rows.filter((r,i)=>i===0||r.month.slice(0,10)!==rows[i-1].month.slice(0,10));
+    return Plotly.react(target,traces,{height:420,paper_bgcolor:color('--panel'),plot_bgcolor:color('--panel'),
+      font:{color:color('--ink')},margin:{l:65,r:20,t:55,b:70},legend:{orientation:'h',y:1.15},
+      xaxis:{type:'category',categoryorder:'array',categoryarray:rows.map(r=>r.month),
+        tickmode:'array',tickvals:ticks.filter((_,i)=>i%3===0).map(r=>r.month),ticktext:ticks.filter((_,i)=>i%3===0).map(r=>r.month.slice(8,10)+'/'+r.month.slice(5,7)),automargin:true},
+      yaxis:{title:'Ackumulerat kr inkl. moms',rangemode:'tozero',gridcolor:color('--line')},hovermode:'x',dragmode:'zoom',uirevision:'overview-hour'},
+      {responsive:true,displaylogo:false});
+  },
   peaks(target, report) {
     const css=getComputedStyle(document.documentElement);
     const color=key=>css.getPropertyValue(key).trim();
