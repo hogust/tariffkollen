@@ -17,10 +17,10 @@ window.TariffCharts = {
       }
     }
     const layout={barmode:'stack',paper_bgcolor:color('--panel'),plot_bgcolor:color('--panel'),
-      font:{color:color('--ink')},margin:{l:65,r:15,t:20,b:70},height:420,
-      xaxis:{type:'category',automargin:true,title:'Vänster: tidsdifferentierad · Höger: timpris (randig)'},
+      font:{color:color('--ink')},margin:{l:65,r:15,t:55,b:85},height:420,
+      xaxis:{type:'category',categoryorder:'array',categoryarray:x,tickmode:'array',tickvals:x,ticktext:x,automargin:true,title:'Vänster: tidsdifferentierad · Höger: timpris (randig)'},
       yaxis:{title:'kr inkl. moms',gridcolor:color('--line'),rangemode:'tozero'},
-      legend:{orientation:'h',y:1.13},hovermode:'closest'};
+      legend:{orientation:'h',y:1.08},hovermode:'closest'};
     return Plotly.react(target,traces,layout,{responsive:true,displaylogo:false,locale:'sv'}).then(()=>{
       if(target.removeAllListeners)target.removeAllListeners('plotly_click');
       target.on('plotly_click',e=>{const row=rows.find(r=>r.month===e.points[0]?.x);if(row&&select)select(row)});
