@@ -56,3 +56,5 @@ Användaren kräver grupperade staplade staplar med fast avgift, överföring oc
 - Ordinarie PR går fortfarande till main. Kontrollera CI, testa PR-versionen i Dev och dokumentera resultat innan stabil merge. Kopiera aldrig autentiseringsuppgifter eller privata timvärden till GitHub. Dev använder egen Influx-läsanslutning och egen SQLite. Säker export/import av historik återstår.
 - Plotly 6.5.0 paketeras lokalt via Python-paketet. Gemensam charts.js används för månadsgrafen. Nästa steg: kostnadsanalys per timme/dygn/vecka/månad och realtidsjämförelse av båda tarifferna med grupperade staplar och ackumulerat/periodkostnad. Grafisk omarbetning följer. Ingen fiktiv timtaxa för tidsindelad månadseffekt.
 - CI för tidigare PR #9-head: 23 passerade, ett gammalt test krävde uteslutning av reservpriser; HA Docker smoke passerade. Testet uppdaterat; ny CI måste kontrolleras. Livepris och visuell verifiering kvarstår.
+
+Dev 0.1.14-dev.2 screenshot: Plotly SVG clipped at 240px by global legacy SVG CSS; scope CSS to demo only, explicitly label every month. No change to tariff calculations. Visual verification in HA pending.
