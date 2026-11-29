@@ -1,16 +1,22 @@
 """Cost increments by elapsed hour, retaining monthly tariff context."""
 from datetime import timedelta
 from .core import LOCAL, expected_hours
+from .gothenburg import monthly_cost
 from .gothenburg import NORMAL_TIME, FIXED_SEK, high_price, monthly_rows, month_bounds
 
-def interval_rows(month, level, observations, pilot, cutoff):
+def interval_rows(month, level, observations, pilot, cutoff, allocation='accrual'):
     start,end=month_bounds(month)
     rows,conflicts=monthly_rows(observations)
     conflicts=set(conflicts)
+    hours=list(expected_hours(start,max(start,min(end,cutoff))))
+    if allocation not in ('accrual','allocated','variable'):
+        raise ValueError('Invalid allocation')
+    month_hours=len(list(expected_hours(start,end)))
+    month_result=monthly_cost(month,level,observations,cutoff=cutoff) if allocation=='allocated' else None
     peaks={}
     prior=0.0
     peak_unknown=False
-    for i,h in enumerate(expected_hours(start,max(start,min(end,cutoff)))):
+    for i,h in enumerate(hours):
         row=rows.get(h)
         kwh=row.kwh if row is not None and h not in conflicts else None
         if high_price(h):
@@ -30,7 +36,16 @@ def interval_rows(month, level, observations, pilot, cutoff):
                "known_transfer_sek":None if kwh is None else kwh*pilot["transfer_rate"],
                "known_effect_sek":None if price is None or kwh is None else price*kwh,
                "price_basis":pilot["price_basis"]}
-        yield h,{"fixed_sek":FIXED_SEK[level] if i==0 else 0,
+        fixed=FIXED_SEK[level] if i==0 else 0
+        if allocation=="allocated":
+            fixed=FIXED_SEK[level]/month_hours
+            increment=None if month_result["effect_sek"] is None or not hours else month_result["effect_sek"]/len(hours)
+            if p is not None: p["fixed_sek"]=pilot["fixed_unrounded"]/month_hours
+        elif allocation=="variable":
+            fixed=0
+            increment=0
+            if p is not None: p["fixed_sek"]=0
+        yield h,{"fixed_sek":fixed,
                  "known_transfer_sek":None if kwh is None else kwh*.065,
                  "effect_sek":increment,"pilot":p,"energy_kwh":kwh}
 
@@ -67,3 +82,30 @@ def aggregate(records, resolution, cumulative=False):
             item["pilot"]=model
         result.append(item)
     return result
+
+
+def peak_days(month, observations, cutoff):
+    start,end=month_bounds(month)
+    rows,conflicts=monthly_rows(observations)
+    conflicts=set(conflicts)
+    days={}
+    for h in expected_hours(start,max(start,min(end,cutoff))):
+        day=h.astimezone(NORMAL_TIME).date().isoformat()
+        d=days.setdefault(day,{"day":day,"month":month,"peak_kw":None,"peak_hour":None,"missing_high_hours":0,"high_hours":0})
+        if not high_price(h): continue
+        d["high_hours"]+=1
+        if h not in rows or h in conflicts:
+            d["missing_high_hours"]+=1
+            continue
+        if d["peak_kw"] is None or rows[h].kw>d["peak_kw"]:
+            d["peak_kw"]=rows[h].kw
+            d["peak_hour"]=h.astimezone(LOCAL).isoformat()
+    top=sorted((d for d in days.values() if d["peak_kw"] is not None),key=lambda d:(-d["peak_kw"],d["day"]))[:3]
+    incomplete=any(d["missing_high_hours"] for d in days.values())
+    top_days={d["day"] for d in top}
+    average=sum(d["peak_kw"] for d in top)/3 if len(top)==3 and not incomplete else (0 if not any(d["high_hours"] for d in days.values()) else None)
+    for d in days.values():
+        d["top_three"]=d["day"] in top_days
+        d["verified_top"]=d["top_three"] and not incomplete and len(top)==3
+    return {"month":month,"days":list(days.values()),"average_kw":average,
+            "effect_sek":None if average is None else average*135,"incomplete":incomplete}
