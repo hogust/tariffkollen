@@ -49,3 +49,7 @@ Kör `docker compose up --build` i repot och öppna [http://localhost:8000](http
 Stable 0.1.13.1 (PR #10) merged after successful pytest and addon smoke checks. Dev 0.1.14-dev.2 includes the same transfer code and tests. Export from stable Datakällor, import JSON in Dev; no credentials or job state transferred. Never upload private export to GitHub. Dev combined build and real HA import still need verification. PR #9 passed CI before history transfer merged; reconcile with main before merging it.
 
 Månadstäckning utgår från sparade timvärden även utan Influx-jobb. Dev.3 verifierades visuellt av användaren: alla tolv månader och kostnadskomponenter visas. Regressionstest för importerad historik tillagt; ny CI och HA-verifiering återstår.
+
+## Dev 0.1.14-dev.5 – kostnadsanalys
+
+Ny vy med datumintervall (slutdatum exklusive), timme/dygn/vecka/månad, periodkostnad eller ackumulerat inom vald period, Plotly och komponenttabell. Fast avgift bokförs vid tariffmånadens första timme. Tidsindelad effekt är förändringen av månadens toppavgift, med lägsta möjliga avgift innan tre dygn och okänd efter saknade högpristimmar. Max ett år eller 32 dagar för timvis analys. Horisontella filter. Tester tillagda, CI/HA ännu ej verifierade. Dev-only prototyp; portera via separat PR innan stabil release, behåll dev-identiteten separat. Realtidsvyn och fullständig grafisk omarbetning återstår.
