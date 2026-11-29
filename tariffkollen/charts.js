@@ -6,21 +6,34 @@ window.TariffCharts = {
     const parts = [['Fast avgift','fixed_sek','#8396a9'],['Överföring','known_transfer_sek','#4a9fc5'],['Effekt','effect_sek','#d6a04c']];
     const x = rows.map(r=>r.month);
     const traces = [];
+    const format = new Intl.NumberFormat('sv-SE',{maximumFractionDigits:0});
+    const totals = (m,model) => {
+      if(!m || m.message)return null;
+      const values=[m.fixed_sek,m.known_transfer_sek,m[model==='pilot'?'known_effect_sek':'effect_sek']];
+      if(!values.some(v=>v!=null))return null;
+      return {amount:m.period_total_sek??m.total_sek??values.reduce((s,v)=>s+(v??0),0),partial:m.period_total_sek==null&&m.total_sek==null};
+    };
     for (const [model, label] of [['fixed','Tidsdifferentierad'],['pilot','Timpris']]) {
+      const models=rows.map(r=>model==='pilot'?r.pilot:r);
+      const total=models.map((m,i)=>rows[i].expected_hours?totals(m,model):null);
       for (const [name,key,fill] of parts) {
-        const models=rows.map(r=>model==='pilot'?r.pilot:r);
         traces.push({type:'bar',name,legendgroup:key,showlegend:model==='fixed',offsetgroup:model,
           x,y:models.map((m,i)=>!rows[i].expected_hours||!m||m.message?null:(m[model==='pilot'&&key==='effect_sek'?'known_effect_sek':key]??null)),
-          customdata:models.map(m=>[label,!m||m.message?'Saknas':m.price_basis==='reserve'||m.price_basis==='mixed_reserve'?'Reservprisscenario':m.simulation?'Simulering':m.total_sek==null?'Preliminärt eller delbelopp':'Komplett']),
+          customdata:models.map((m,i)=>[label,!m||m.message?'Saknas':m.price_basis==='reserve'||m.price_basis==='mixed_reserve'?'Reservprisscenario':m.simulation?'Simulering':m.total_sek==null?'Preliminärt eller delbelopp':'Komplett',total[i]?(total[i].partial?'Delbelopp: ':'Totalt: ')+format.format(total[i].amount)+' kr':'Totalt: saknas']),
           marker:{color:fill,pattern:{shape:model==='pilot'?'/':''},opacity:models.map(m=>m?.total_sek==null?.6:1)},
-          hovertemplate:'%{x}<br>%{customdata[0]} · %{customdata[1]}<br>'+name+': %{y:.2f} kr<extra></extra>'});
+          hovertemplate:'%{x}<br>%{customdata[0]} · %{customdata[1]}<br>'+name+': %{y:.2f} kr<br>%{customdata[2]}<extra></extra>'});
+      }
+      if(rows.length<=36){
+        traces.push({type:'bar',offsetgroup:model,x,y:total.map(t=>t?0:null),
+          text:total.map(t=>t?(t.partial?'~':'')+format.format(t.amount):''),textposition:'outside',cliponaxis:false,
+          marker:{color:'rgba(0,0,0,0)'},showlegend:false,hoverinfo:'skip',name:label+' totalsumma'});
       }
     }
     const layout={barmode:'stack',paper_bgcolor:color('--panel'),plot_bgcolor:color('--panel'),
-      font:{color:color('--ink')},margin:{l:65,r:15,t:55,b:85},height:420,
-      xaxis:{type:'category',categoryorder:'array',categoryarray:x,tickmode:'array',tickvals:x,ticktext:x,automargin:true,title:'Vänster: tidsdifferentierad · Höger: timpris (randig)'},
+      font:{color:color('--ink')},margin:{l:65,r:15,t:75,b:85},height:420,
+      xaxis:{type:'category',categoryorder:'array',categoryarray:x,tickmode:'array',tickvals:x.filter((_,i)=>i%Math.max(1,Math.ceil(x.length/18))===0),ticktext:x.filter((_,i)=>i%Math.max(1,Math.ceil(x.length/18))===0),automargin:true,title:'Vänster: tidsdifferentierad · Höger: timpris (randig)'},
       yaxis:{title:'kr inkl. moms',gridcolor:color('--line'),rangemode:'tozero'},
-      legend:{orientation:'h',y:1.08},hovermode:'closest'};
+      legend:{orientation:'h',y:1.15},hovermode:'closest'};
     return Plotly.react(target,traces,layout,{responsive:true,displaylogo:false,locale:'sv'}).then(()=>{
       if(target.removeAllListeners)target.removeAllListeners('plotly_click');
       target.on('plotly_click',e=>{const row=rows.find(r=>r.month===e.points[0]?.x);if(row&&select)select(row)});
