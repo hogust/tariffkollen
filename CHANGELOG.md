@@ -67,3 +67,7 @@ Ny vy med datumintervall (slutdatum exklusive), timme/dygn/vecka/månad, periodk
 ## Dev 0.1.14-dev.6
 
 Fix analysis form handler incorrectly inserted inside external Plotly script. Monthly comparison now shows all selected months and period totals, with clickable detail table; rounded stack totals above bars for up to 36 intervals, hover total for all intervals, partial totals marked ~. Source policy unchanged: file: observations first (lexical source ordering among files); conflicts preserved and block complete cost. Same filename replaces its previous observations. JSON transfer retains source. User requests authoritative grid operator priority; future explicit source classification and resolution required. No runtime or visual verification yet.
+
+## Dev 0.1.14-dev.7
+
+Kostnadsanalys: grupperade staplar och ackumulerade kostnadslinjer på sekundär Y-axel. Stapellägen: rörliga avgifter (överföring och timprisets effekt), bokförda förändringar, jämn fördelning (fast avgift per hel månads timmar, tidsindelad effekt per avslutade timmar i beräkningsperioden). Linjer visar bokförda förändringar i valt intervall, inte omräknad fördelning; vid start mitt i månad ingår inte tidigare kostnader. Separat dygnstoppsdiagram per tariffmånad med topp-3 och medelvärde, saknade högpristimmar markeras som ofullständigt. Nya tester tillagda; CI och HA ännu ej verifierade. Realtidsvyn och källprioritering återstår.
