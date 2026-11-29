@@ -8,7 +8,7 @@ from html import escape
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import HTMLResponse
 from .store import Store
-from .core import LOCAL, merge_hours, missing_hours, expected_hours
+from .core import LOCAL, merge_hours, missing_hours, expected_hours, resolve_hours
 from .importer import read_hours
 
 from . import jobs
@@ -41,7 +41,9 @@ def home():
             .replace("__INFLUX_DATABASE__", escape(database, quote=True)), headers={"Cache-Control":"no-store"})
 
 @app.post("/import")
-async def upload(file:UploadFile=File(...),timestamp_column:str=Form(...),value_column:str=Form(...),unit:str=Form("kWh"),delimiter:str=Form(";")):
+async def upload(file:UploadFile=File(...),timestamp_column:str=Form(...),value_column:str=Form(...),unit:str=Form("kWh"),delimiter:str=Form(";"),source_type:str=Form("file")):
+    if source_type not in ("file","grid"):
+        raise HTTPException(400,"Ogiltig källtyp.")
     name=Path(file.filename or "").name
     suffix=Path(name).suffix.lower()
     if suffix not in (".csv",".xlsx"):
@@ -53,13 +55,13 @@ async def upload(file:UploadFile=File(...),timestamp_column:str=Form(...),value_
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/name
             p.write_bytes(data)
-            rows=read_hours(p,timestamp_column,value_column,unit,delimiter=delimiter)
+            rows=read_hours(p,timestamp_column,value_column,unit,source=source_type+':'+name,delimiter=delimiter)
         s=store()
         try: s.put(rows)
         finally: s.close()
     except (ValueError,KeyError,TypeError) as e:
         raise HTTPException(400,str(e))
-    return {"imported":len(rows),"source":"file:"+name}
+    return {"imported":len(rows),"source":source_type+":"+name}
 
 @app.get("/coverage")
 def coverage(start:str,end:str):
@@ -71,10 +73,10 @@ def coverage(start:str,end:str):
         try: rows=s.read(a,b)
         finally: s.close()
         # Explicit provisional policy: file observations before other sources.
-        merged,conflicts=merge_hours([r for r in rows if r.source.startswith("file:")],[r for r in rows if not r.source.startswith("file:")])
+        merged,conflicts,resolved=resolve_hours(rows)
         missing=missing_hours(merged,a,b)
         total=sum(1 for _ in expected_hours(a,b))
-        return {"expected_hours":total,"available_hours":len(merged),"coverage":len(merged)/total if total else None,"missing_hours":missing,"conflicts":conflicts,"known_kwh":sum(r.kwh for r in merged.values())}
+        return {"expected_hours":total,"available_hours":len(merged),"coverage":len(merged)/total if total else None,"missing_hours":missing,"conflicts":conflicts,"resolved_conflicts":resolved,"known_kwh":sum(r.kwh for r in merged.values())}
     except (ValueError,TypeError) as e:
         raise HTTPException(400,str(e))
 
@@ -441,3 +443,32 @@ def tariff_overview(level: int=14, resolution: str="day"):
     return {"month":month,"cutoff":cutoff.isoformat(),"updated":now.isoformat(),
             "summary":fixed,"rows":aggregate(records,resolution,True),
             "peaks":peaks,"current_price_sek_per_kw":current_price,"current_price_basis":current_price_basis}
+
+
+@app.get("/sources/compare")
+def source_comparison(start: str, end: str):
+    from .core import hour_key
+    try:
+        a=hour_key(datetime.fromisoformat(start))
+        b=hour_key(datetime.fromisoformat(end))
+        if not a<b or b-a>timedelta(days=32): raise ValueError()
+    except (ValueError,TypeError):
+        raise HTTPException(400,"Välj ett intervall på högst 32 dagar med tidszon.")
+    db=store()
+    try: observations=db.read(a,b)
+    finally: db.close()
+    selected, unresolved, resolved=resolve_hours(observations)
+    unresolved=set(unresolved)
+    resolved=set(resolved)
+    groups={}
+    for row in observations: groups.setdefault(row.start,[]).append(row)
+    result=[]
+    for h in expected_hours(a,b):
+        values=groups.get(h,[])
+        winner=selected.get(h)
+        result.append({"hour":h.astimezone(LOCAL).isoformat(),
+                       "status":"unresolved" if h in unresolved else "resolved" if h in resolved else "available" if winner else "missing",
+                       "selected_source":winner.source if winner else None,
+                       "selected_kwh":winner.kwh if winner else None,
+                       "observations":[{"source":r.source,"kwh":r.kwh,"difference_kwh":r.kwh-winner.kwh} for r in values]})
+    return {"rows":result,"resolved":len(resolved),"unresolved":len(unresolved)}
