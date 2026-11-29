@@ -397,3 +397,47 @@ def tariff_analysis(start: str, end: str, level: int, resolution: str="day", cum
         db.close()
     return {"rows":aggregate(records,resolution,False),"cumulative_rows":aggregate(actual,resolution,True),"peaks":peaks,"allocation":allocation,"price_unavailable_months":warnings,
             "cutoff":cutoff.isoformat()}
+
+
+@app.get("/tariffs/overview")
+def tariff_overview(level: int=14, resolution: str="day"):
+    from .analysis import interval_rows, aggregate, peak_days
+    from .gothenburg import NORMAL_TIME
+    from .core import hour_key
+    now=datetime.now(timezone.utc)
+    month=now.astimezone(NORMAL_TIME).strftime("%Y-%m")
+    if level not in (6,10,14) or resolution not in ("hour","day","week"):
+        raise HTTPException(400,"Välj 6, 10 eller 14 kW och giltigt intervall.")
+    try:
+        start,end=month_bounds(month)
+    except ValueError:
+        raise HTTPException(400,"Prislistan omfattar inte aktuell månad.")
+    cutoff=max(start,min(end,(now-timedelta(minutes=10)).replace(minute=0,second=0,microsecond=0)))
+    db=store()
+    try: observations=db.read(start,cutoff)
+    finally: db.close()
+    fixed=monthly_cost(month,level,observations,cutoff=cutoff)
+    pilot=None
+    current_price=None
+    current_price_basis=None
+    try:
+        api=GridAPI(pilot_price_environment(month) or "production")
+        pilot=pilot_cost(api,month,level,observations,cutoff=cutoff,include_hourly=True)
+        hour=now.replace(minute=0,second=0,microsecond=0)
+        payload=api.prices(f"GN{level}KWST",hour,hour+timedelta(hours=1))
+        if payload["currency"]=="SEK" and payload["unit"]=="kW":
+            from math import isfinite
+            for entry in payload["actual"]:
+                if hour_key(datetime.fromisoformat(entry["start"]))==hour and hour_key(datetime.fromisoformat(entry["end"]))==hour+timedelta(hours=1):
+                    price=entry["priceIncVat"]
+                    if type(price) in (float,int) and isfinite(price):
+                        current_price=price
+                        current_price_basis="published_prelaunch" if month<"2026-12" else "pilot"
+    except (OSError,ValueError,KeyError,TypeError):
+        pass
+    fixed["pilot"]={k:v for k,v in pilot.items() if k not in ("hourly_prices","transfer_rate","fixed_unrounded")} if pilot else None
+    records=list(interval_rows(month,level,observations,pilot,cutoff))
+    peaks=peak_days(month,observations,cutoff)
+    return {"month":month,"cutoff":cutoff.isoformat(),"updated":now.isoformat(),
+            "summary":fixed,"rows":aggregate(records,resolution,True),
+            "peaks":peaks,"current_price_sek_per_kw":current_price,"current_price_basis":current_price_basis}
