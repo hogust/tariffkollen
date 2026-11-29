@@ -69,3 +69,7 @@ Cachekorrigering: dashboard skickas med no-store, charts.js får innehållsbaser
 ## Dev 0.1.14-dev.9 – aktuell månad
 
 Översikt ersätter demo med faktiska avslutade timvärden, kostnadsjämförelse för båda modellerna, besparing, komponenttabell, aktuellt publicerat timpris (ej preview), ackumulerade grupperade staplar och dimensionerande effekttoppar. Uppdateras var 60:e sekund när vyn visas; val av effektnivå sparas lokalt i webbläsaren. Timvärden fördröjs 10 minuter efter timskifte som tidigare. Ingen momentan effekt eller pågående timmes uppskattning ännu; separat Influx-anslutning i Dev behövs för fortsatt synk. Prislista stöder ännu endast 2021-09–2026-12. Regressionstest tillagt, CI/HA ej verifierade. Källprioritering, priscache och prognos återstår.
+
+## Dev 0.1.14-dev.10
+
+Översikt visar delbelopp (≈) när alla kostnadskomponenter har kända belopp men timdata är ofullständig. Skillnad anges som besparing eller merkostnad med timpris; preliminär jämförelse kan ändras. Ackumulerade timdiagram använder linjer, streckade vid luckor, med glesare datumetiketter och zoom; dygn/vecka behåller grupperade staplar. Aggregering bevarar kända delbelopp separat från strikta totaler. Ingen ändring av källprioritering eller debiteringsregler. Regressionstest tillagt, CI/HA ännu ej verifierade.
