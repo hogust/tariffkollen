@@ -70,15 +70,22 @@ def aggregate(records, resolution, cumulative=False):
         item={"month":key,"expected_hours":len(group),"energy_kwh":total([r["energy_kwh"] for r in selected])}
         for field in ("fixed_sek","known_transfer_sek","effect_sek"):
             item[field]=total([r[field] for r in selected])
+            item['partial_'+field]=sum(r[field] for r in selected if r[field] is not None) if any(r[field] is not None for r in selected) else None
         item["total_sek"]=total([item[k] for k in ("fixed_sek","known_transfer_sek","effect_sek")])
+        item["known_subtotal_sek"]=sum(r[k] for r in selected for k in ("fixed_sek","known_transfer_sek","effect_sek") if r[k] is not None)
+        item["partial"]=item["total_sek"] is None
         p=[r["pilot"] for r in selected]
         item["pilot"]=None
         if all(r is not None for r in p):
             model={field:total([r[field] for r in p]) for field in ("fixed_sek","known_transfer_sek","known_effect_sek")}
+            for field in ('fixed_sek','known_transfer_sek','known_effect_sek'):
+                model['partial_'+field]=sum(r[field] for r in p if r[field] is not None) if any(r[field] is not None for r in p) else None
             basis={r["price_basis"] for r in p}
             model["price_basis"]=next(iter(basis)) if len(basis)==1 else "mixed"
             model["simulation"]=any(b!="pilot" for b in basis)
             model["total_sek"]=total([model[k] for k in ("fixed_sek","known_transfer_sek","known_effect_sek")])
+            model["known_subtotal_sek"]=sum(r[k] for r in p for k in ("fixed_sek","known_transfer_sek","known_effect_sek") if r[k] is not None)
+            model["partial"]=model["total_sek"] is None
             item["pilot"]=model
         result.append(item)
     return result
