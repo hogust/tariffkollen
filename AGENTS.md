@@ -80,3 +80,7 @@ Kostnadsanalys: grupperade staplar och ackumulerade kostnadslinjer på sekundär
 ## Dev 0.1.14-dev.8
 
 Cachekorrigering: dashboard skickas med no-store, charts.js får innehållsbaserad SHA-256-version i URL och no-cache/must-revalidate. Användaren bekräftade att Dev.7 fungerar i inkognitoläge men inte i vanlig webbläsare. Båda web.py-kopiorna är identiska. HA-verifiering av cachekorrigeringen återstår.
+
+## Dev 0.1.14-dev.9 – aktuell månad
+
+Översikt ersätter demo med faktiska avslutade timvärden, kostnadsjämförelse för båda modellerna, besparing, komponenttabell, aktuellt publicerat timpris (ej preview), ackumulerade grupperade staplar och dimensionerande effekttoppar. Uppdateras var 60:e sekund när vyn visas; val av effektnivå sparas lokalt i webbläsaren. Timvärden fördröjs 10 minuter efter timskifte som tidigare. Ingen momentan effekt eller pågående timmes uppskattning ännu; separat Influx-anslutning i Dev behövs för fortsatt synk. Prislista stöder ännu endast 2021-09–2026-12. Regressionstest tillagt, CI/HA ej verifierade. Källprioritering, priscache och prognos återstår.
