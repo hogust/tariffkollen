@@ -19,7 +19,7 @@
 .filterbar{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:16px}.filterbar label{flex:1 1 155px;margin:0}.filterbar button{flex:0 0 auto}.analysis-note{font-size:.9rem;color:var(--muted)}
 .cost-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:12px 0}.cost-table th,.cost-table td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right}.cost-table th:first-child,.cost-table td:first-child{text-align:left}.cost-table tfoot{font-weight:700}.table-scroll{overflow-x:auto}.cost-table button{padding:5px 9px;background:var(--bg);color:var(--ink)}
 </style><header>⚡ Tariffkollen</header><main><nav id="nav"></nav>
-<div id="overview"><h1>Översikt · aktuell månad</h1><section><div class="filterbar"><label>Avtalad effektnivå<select id="overview-level"><option>6</option><option>10</option><option selected>14</option></select></label><label>Intervall<select id="overview-resolution"><option value="hour">Timme</option><option value="day" selected>Dygn</option><option value="week">Vecka</option></select></label><button id="overview-refresh" type="button">Uppdatera</button></div><p class="muted" id="mode" aria-live="polite">Hämtar månadens kostnader…</p><div class="grid" id="tiles"></div><div id="overview-summary"></div></section><section><h2>Ackumulerad kostnad</h2><p class="analysis-note">Samma mätunderlag för båda modellerna. Randiga staplar visar timpris. Endast avslutade timmar.</p><div id="chart"></div></section><section><h2>Dimensionerande effekttoppar</h2><p id="overview-peak-summary"></p><div id="overview-peaks"></div></section></div>
+<div id="overview"><h1>Översikt · aktuell månad</h1><section><div class="filterbar"><label>Avtalad effektnivå<select id="overview-level"><option>6</option><option>10</option><option selected>14</option></select></label><label>Intervall<select id="overview-resolution"><option value="hour">Timme</option><option value="day" selected>Dygn</option><option value="week">Vecka</option></select></label><button id="overview-refresh" type="button">Uppdatera</button></div><p class="muted" id="mode" aria-live="polite">Hämtar månadens kostnader…</p><div class="grid" id="tiles"></div><div id="overview-summary"></div></section><section><h2>Ackumulerad kostnad</h2><p class="analysis-note">Samma mätunderlag för båda modellerna. Dygn/vecka: grupperade kostnadsstaplar. Timme: två ackumulerade linjer med zoom. Streckad linje betyder känt delbelopp. Endast avslutade timmar.</p><div id="chart"></div></section><section><h2>Dimensionerande effekttoppar</h2><p id="overview-peak-summary"></p><div id="overview-peaks"></div></section></div>
 <div id="history" hidden><h1>Historisk analys</h1><section><h2>Datatäckning</h2><button id="months" type="button">Visa månader</button><pre id="monthresult"></pre><form action="coverage" method="get"><label>Från (inklusive)<input name="start" placeholder="2025-01-01T00:00:00+01:00" required></label><label>Till (exklusive)<input name="end" placeholder="2025-02-01T00:00:00+01:00" required></label><button>Analysera</button></form></section></div>
 <div id="tariffs" hidden><h1>Tariffer</h1><section>
 <h2>Göteborg Energi Elnät · Tidsindelad elnätsavgift</h2>
@@ -227,18 +227,22 @@ async function refreshOverview(){
     const response=await fetch('tariffs/overview?'+new URLSearchParams({level:ol.value,resolution:orr.value}),{cache:'no-store'});
     const data=await response.json();if(!response.ok)throw Error(data.detail||'Anropet misslyckades');
     const t=data.summary,p=t.pilot;
-    const diff=t.period_total_sek!=null&&p?.period_total_sek!=null?t.period_total_sek-p.period_total_sek:null;
-    const values=[['Tidsdifferentierad hittills',overviewFmt(t.period_total_sek)],['Timbaserad hittills',overviewFmt(p?.period_total_sek)],['Besparing med timpris',overviewFmt(diff)],['Aktuellt effektpris',data.current_price_sek_per_kw==null?'Saknas':overviewFmt(data.current_price_sek_per_kw)+'/kW']];
+    const known=(m,e)=>m&&!m.message&&m.fixed_sek!=null&&m.known_transfer_sek!=null&&m[e]!=null?m.fixed_sek+m.known_transfer_sek+m[e]:null;
+    const fixedTotal=t.period_total_sek??known(t,'effect_sek'),pilotTotal=p?.period_total_sek??known(p,'known_effect_sek');
+    const partial=t.period_total_sek==null||p?.period_total_sek==null;
+    const diff=fixedTotal!=null&&pilotTotal!=null?fixedTotal-pilotTotal:null;
+    const totalFmt=(v,incomplete)=>v==null?'Saknas':(incomplete?'≈ ':'')+overviewFmt(v);
+    const values=[['Tidsdifferentierad hittills',totalFmt(fixedTotal,t.period_total_sek==null)],['Timbaserad hittills',totalFmt(pilotTotal,p?.period_total_sek==null)],[diff!=null&&diff<0?'Merkostnad med timpris':'Besparing med timpris',totalFmt(diff==null?null:Math.abs(diff),partial)],['Aktuellt effektpris',data.current_price_sek_per_kw==null?'Saknas':overviewFmt(data.current_price_sek_per_kw)+'/kW']];
     tiles.replaceChildren();
     for(const [name,value] of values){const tile=document.createElement('div');tile.className='tile';const label=document.createElement('small');label.textContent=name;const strong=document.createElement('strong');strong.textContent=value;tile.append(label,strong);tiles.append(tile)}
-    status.textContent=data.month+' · avslutade timmar till '+new Date(data.cutoff).toLocaleString('sv-SE',{timeZone:'Europe/Stockholm'})+' · '+(t.expected_hours-t.missing_hours)+' / '+t.expected_hours+' timmar med mätvärde · '+t.conflicting_hours+' konflikter. '+(p?.simulation?'Timpris före avtalsstart är simulering. ':'')+(p?.message||'');
+    status.textContent=data.month+' · avslutade timmar till '+new Date(data.cutoff).toLocaleString('sv-SE',{timeZone:'Europe/Stockholm'})+' · '+(t.expected_hours-t.missing_hours)+' / '+t.expected_hours+' timmar med mätvärde · '+t.conflicting_hours+' konflikter. '+(p?.simulation?'Timpris före avtalsstart är simulering. ':'')+(p?.message||'')+(partial?' · ≈ = delbelopp från känt underlag; jämförelsen kan ändras när luckor fylls.':'');
     moneyTable(document.getElementById('overview-summary'),['Priskomponent','Tidsindelad','Timpris'],[
       ['Fast avgift',overviewFmt(t.fixed_sek),overviewFmt(p?.fixed_sek)],
       ['Överföring (kända timmar)',overviewFmt(t.known_transfer_sek),overviewFmt(p?.known_transfer_sek)],
       ['Effektavgift hittills',overviewFmt(t.effect_sek),overviewFmt(p?.known_effect_sek)],
-      ['Totalt hittills',overviewFmt(t.period_total_sek),overviewFmt(p?.period_total_sek)]
+      ['Totalt hittills',totalFmt(fixedTotal,t.period_total_sek==null),totalFmt(pilotTotal,p?.period_total_sek==null)]
     ]);
-    await TariffCharts.costs(chart,data.rows,null);
+    await TariffCharts.overview(chart,data.rows,orr.value);
     const report=data.peaks;
     document.getElementById('overview-peak-summary').textContent=(report.average_kw==null?'Dimensionerande medeleffekt ej fastställd':report.average_kw.toFixed(2)+' kW · '+overviewFmt(report.effect_sek))+(report.incomplete?' · Saknade högpristimmar':'')+' · Topp-3 hittills, inte slutlig månadsavgift.';
     await TariffCharts.peaks(document.getElementById('overview-peaks'),report);
