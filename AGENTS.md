@@ -58,3 +58,5 @@ Användaren kräver grupperade staplade staplar med fast avgift, överföring oc
 - CI för tidigare PR #9-head: 23 passerade, ett gammalt test krävde uteslutning av reservpriser; HA Docker smoke passerade. Testet uppdaterat; ny CI måste kontrolleras. Livepris och visuell verifiering kvarstår.
 
 Dev 0.1.14-dev.2 screenshot: Plotly SVG clipped at 240px by global legacy SVG CSS; scope CSS to demo only, explicitly label every month. No change to tariff calculations. Visual verification in HA pending.
+
+Månadstäckning utgår från sparade timvärden även utan Influx-jobb. Dev.3 verifierades visuellt av användaren: alla tolv månader och kostnadskomponenter visas. Regressionstest för importerad historik tillagt; ny CI och HA-verifiering återstår.
