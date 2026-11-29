@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta, timezone
 from math import isfinite
 
-from .core import daily_peak_average, dynamic_cost, expected_hours, hour_key, merge_hours
+from .core import daily_peak_average, dynamic_cost, expected_hours, hour_key, merge_hours, resolve_hours
 
 NORMAL_TIME = timezone(timedelta(hours=1))
 FIXED_SEK = {6: 200, 10: 240, 14: 370, 43: 990}
@@ -30,10 +30,8 @@ def high_price(hour):
 
 
 def monthly_rows(observations):
-    return merge_hours(
-        [row for row in observations if row.source.startswith("file:")],
-        [row for row in observations if not row.source.startswith("file:")],
-    )
+    selected, conflicts, _ = resolve_hours(observations)
+    return selected, conflicts
 
 
 def monthly_cost(month, level, observations, cutoff=None):
@@ -63,7 +61,8 @@ def monthly_cost(month, level, observations, cutoff=None):
         "expected_hours": len(hours), "missing_hours": len(missing),
         "month_hours": full_hours, "remaining_hours": full_hours - len(hours),
         "period_end": period_end.isoformat(), "period_total_sek": subtotal,
-        "conflicting_hours": len(conflicts), "unresolved_high_price_hours": missing_peak,
+        "conflicting_hours": len(conflicts),
+        "resolved_conflict_hours": len(resolve_hours(observations)[2]), "unresolved_high_price_hours": missing_peak,
         "known_energy_kwh": energy, "peak_average_kw": peak,
         "fixed_sek": fixed, "known_transfer_sek": round(transfer, 2),
         "effect_sek": round(effect, 2) if effect is not None else None,
