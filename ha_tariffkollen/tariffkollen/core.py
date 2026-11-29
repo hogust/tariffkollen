@@ -75,3 +75,31 @@ def daily_peak_average(rows, count=3):
     if len(months) > 1 or len(peaks) < count:
         raise ValueError("Expected one month and sufficient distinct days")
     return sum(sorted(peaks.values(), reverse=True)[:count]) / count
+
+
+def source_priority(source):
+    if source.startswith("grid:"): return 0
+    if source.startswith("file:"): return 1
+    if source.startswith("power:"): return 3
+    return 2
+
+def resolve_hours(observations):
+    """Only conflicts at the highest priority block a resolved hour.
+    Preserve the stricter legacy behavior for unclassified sources."""
+    grouped={}
+    for row in observations:
+        grouped.setdefault(row.start,[]).append(row)
+    selected={}
+    unresolved=[]
+    resolved=[]
+    for hour, candidates in sorted(grouped.items()):
+        candidates.sort(key=lambda r:(source_priority(r.source),r.source))
+        winner=candidates[0]
+        selected[hour]=winner
+        different=[r for r in candidates[1:] if abs(r.kwh-winner.kwh)>1e-6]
+        if different:
+            if source_priority(winner.source)==0 and all(source_priority(r.source)>0 for r in different):
+                resolved.append(hour)
+            else:
+                unresolved.append(hour)
+    return selected,unresolved,resolved
