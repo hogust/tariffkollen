@@ -353,13 +353,13 @@ async def history_import(file:UploadFile=File(...)):
 
 
 @app.get("/tariffs/analysis")
-def tariff_analysis(start: str, end: str, level: int, resolution: str="day", cumulative: bool=False):
-    from .analysis import interval_rows, aggregate
+def tariff_analysis(start: str, end: str, level: int, resolution: str="day", cumulative: bool=False, allocation: str="variable"):
+    from .analysis import interval_rows, aggregate, peak_days
     from .gothenburg import NORMAL_TIME
     try:
         a=datetime.strptime(start,"%Y-%m-%d").replace(tzinfo=LOCAL).astimezone(timezone.utc)
         b=datetime.strptime(end,"%Y-%m-%d").replace(tzinfo=LOCAL).astimezone(timezone.utc)
-        if not a<b or b-a>timedelta(days=367) or level not in (6,10,14) or resolution not in ("hour","day","week","month"):
+        if not a<b or b-a>timedelta(days=367) or level not in (6,10,14) or resolution not in ("hour","day","week","month") or allocation not in ("variable","accrual","allocated"):
             raise ValueError()
         if resolution=="hour" and b-a>timedelta(days=32):
             raise ValueError()
@@ -370,6 +370,8 @@ def tariff_analysis(start: str, end: str, level: int, resolution: str="day", cum
         raise HTTPException(400,"Välj giltiga datum, högst ett år (32 dagar för timmar), och 6, 10 eller 14 kW.")
     cutoff=(datetime.now(timezone.utc)-timedelta(minutes=10)).replace(minute=0,second=0,microsecond=0)
     records=[]
+    actual=[]
+    peaks=[]
     warnings=[]
     db=store()
     try:
@@ -383,10 +385,12 @@ def tariff_analysis(start: str, end: str, level: int, resolution: str="day", cum
             except (OSError,ValueError,KeyError,TypeError):
                 pilot=None
                 warnings.append(month)
-            records.extend((h,row) for h,row in interval_rows(month,level,observations,pilot,min(b,cutoff)) if a<=h<b)
+            records.extend((h,row) for h,row in interval_rows(month,level,observations,pilot,min(b,cutoff),allocation=allocation) if a<=h<b)
+            actual.extend((h,row) for h,row in interval_rows(month,level,observations,pilot,min(b,cutoff)) if a<=h<b)
+            peaks.append(peak_days(month,observations,min(last,cutoff)))
             if last>=min(b,cutoff): break
             month=last.strftime("%Y-%m")
     finally:
         db.close()
-    return {"rows":aggregate(records,resolution,cumulative),"price_unavailable_months":warnings,
+    return {"rows":aggregate(records,resolution,False),"cumulative_rows":aggregate(actual,resolution,True),"peaks":peaks,"allocation":allocation,"price_unavailable_months":warnings,
             "cutoff":cutoff.isoformat()}
