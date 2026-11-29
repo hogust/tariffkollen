@@ -62,3 +62,5 @@ Användaren kräver grupperade staplade staplar med fast avgift, överföring oc
 Stable 0.1.13.1 (PR #10) merged after successful pytest and addon smoke checks. Dev 0.1.14-dev.2 includes the same transfer code and tests. Export from stable Datakällor, import JSON in Dev; no credentials or job state transferred. Never upload private export to GitHub. Dev combined build and real HA import still need verification. PR #9 passed CI before history transfer merged; reconcile with main before merging it.
 
 Dev 0.1.14-dev.2 screenshot: Plotly SVG clipped at 240px by global legacy SVG CSS; scope CSS to demo only, explicitly label every month. No change to tariff calculations. Visual verification in HA pending.
+
+Månadstäckning utgår från sparade timvärden även utan Influx-jobb. Dev.3 verifierades visuellt av användaren: alla tolv månader och kostnadskomponenter visas. Regressionstest för importerad historik tillagt; ny CI och HA-verifiering återstår.
