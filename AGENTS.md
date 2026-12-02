@@ -96,3 +96,7 @@ Filimport har uttryckligt val av källtyp: grid: för användarverifierade nät�
 ## Dev 0.1.14-dev.12
 
 Preliminär tidsindelad effektavgift vid 1–2 högprisdygn med komplett högprisunderlag: summan av hittillsvarande dygnstoppar delad med tre, gånger 135 kr/kW, visas som miniminivå och ingår i preliminär total. Separat uppskattning = medel av tillgängliga dygnstoppar gånger 135. Strikt total förblir okänd tills tre dygn finns. Diagram och översikt visar antal dygn. Saknade högpristimmar behåller strikt hantering. Regressionstest tillagt; CI och HA ännu ej verifierade.
+
+## Dev 0.1.14-dev.13
+
+Översikt visar synkstatus, senast sparade timme och fördröjning mot förväntad brytpunkt, även utan importjobb. Aktuellt nätutbyte från W/aktuellt_natutbyte hämtas läsande via konfigurerat importjobb, var 10:e sekund när översikten visas. Teckenkonvention ej verifierad, visas därför som signerat nätutbyte utan import/exportetikett. Mätvärden äldre än 60 sekunder markeras som äldre; sökfönster 10 minuter. Inga nya råvärden sparas. Pågående timmes energiberäkning, kommande timpriser, effektivare historikåteranvändning och priscache återstår. Regressionstest tillagt; CI/HA ännu ej verifierade.
