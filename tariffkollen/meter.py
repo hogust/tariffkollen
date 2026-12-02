@@ -74,3 +74,54 @@ def counter_hours(samples, start, end, max_gap=timedelta(minutes=10), source="in
             continue
         rows.append(Hour(a,(y-x)/1000,source))
     return rows,gaps
+
+
+def partial_hour(samples, start, now, change_only=False, max_gap=timedelta(minutes=10)):
+    """Read-only estimate to the latest observation, not an extrapolation.
+    Change-only mode uses the last observation strictly before the boundary.
+    A stale observation or counter reset must not be interpreted as zero load.
+    """
+    data={}
+    for stamp,value in samples:
+        if stamp.utcoffset() is None or not isfinite(value) or value<0:
+            return {"status":"invalid"}
+        stamp=stamp.astimezone(timezone.utc)
+        if stamp>now: continue
+        if stamp in data and data[stamp]!=value:
+            return {"status":"conflict"}
+        data[stamp]=value
+    ts=sorted(data)
+    if not ts or ts[-1]<=start:
+        return {"status":"no_recent_sample"}
+    last=ts[-1]
+    if now-last>max_gap:
+        return {"status":"stale","sample_time":last.isoformat()}
+    i=bisect_left(ts,start)
+    if change_only:
+        if i==0 or start-ts[i-1]>COUNTER_CONTEXT:
+            return {"status":"missing_boundary"}
+        baseline=data[ts[i-1]]
+        points=[(ts[i-1],baseline)]+[(t,data[t]) for t in ts[i:]]
+    else:
+        if i<len(ts) and ts[i]==start:
+            baseline=data[start]
+        elif i==0 or i==len(ts):
+            return {"status":"missing_boundary"}
+        else:
+            a,b=ts[i-1],ts[i]
+            if data[b]<data[a] or (data[a]!=data[b] and b-a>max_gap):
+                return {"status":"missing_boundary"}
+            baseline=data[a]+(data[b]-data[a])*(start-a)/(b-a)
+        points=[(start,baseline)]+[(t,data[t]) for t in ts[i:] if t>start]
+    for (a,x),(b,y) in zip(points,points[1:]):
+        if y<x: return {"status":"counter_decreased"}
+        if (change_only and b-a>COUNTER_CONTEXT) or (not change_only and y>x and b-a>max_gap):
+            return {"status":"counter_gap"}
+    elapsed=(last-start).total_seconds()/3600
+    energy=(data[last]-baseline)/1000
+    if energy>MAX_EVENT_HOUR_KWH:
+        return {"status":"invalid_energy"}
+    return {"status":"ok","hour_start":start.isoformat(),"sample_time":last.isoformat(),
+            "energy_kwh":energy,"elapsed_minutes":elapsed*60,
+            "elapsed_average_kw":energy/elapsed,"hour_average_floor_kw":energy,
+            "age_seconds":round((now-last).total_seconds())}
