@@ -44,12 +44,21 @@ def monthly_cost(month, level, observations, cutoff=None):
     missing = [hour for hour in hours if hour not in rows]
     peak_hours = [hour for hour in hours if high_price(hour)]
     missing_peak = sum(hour not in rows or hour in conflict_hours for hour in peak_hours)
+    daily = {}
+    for h in peak_hours:
+        if h in rows and h not in conflict_hours:
+            day = h.astimezone(NORMAL_TIME).date()
+            daily[day] = max(daily.get(day, 0), rows[h].kw)
+    top = sorted(daily.values(), reverse=True)[:3]
+    provisional = period_end < end and not missing_peak and 0 < len(top) < 3
     peak = None
     if not missing_peak:
         if not peak_hours:
             peak = 0
         elif len({hour.astimezone(NORMAL_TIME).date() for hour in peak_hours}) >= 3:
             peak = daily_peak_average(rows[hour] for hour in peak_hours)
+        elif provisional:
+            peak = sum(top) / 3
     energy = sum(rows[hour].kwh for hour in hours if hour in rows)
     fixed = FIXED_SEK[level]
     transfer = energy * 0.065
@@ -60,10 +69,12 @@ def monthly_cost(month, level, observations, cutoff=None):
         "source": SOURCE, "includes_vat": True,
         "expected_hours": len(hours), "missing_hours": len(missing),
         "month_hours": full_hours, "remaining_hours": full_hours - len(hours),
-        "period_end": period_end.isoformat(), "period_total_sek": subtotal,
+        "period_end": period_end.isoformat(), "period_total_sek": None if provisional else subtotal,
         "conflicting_hours": len(conflicts),
         "resolved_conflict_hours": len(resolve_hours(observations)[2]), "unresolved_high_price_hours": missing_peak,
         "known_energy_kwh": energy, "peak_average_kw": peak,
+        "peak_days_count": len(top), "effect_provisional": provisional,
+        "effect_estimate_sek": round(sum(top) / len(top) * 135, 2) if provisional else None,
         "fixed_sek": fixed, "known_transfer_sek": round(transfer, 2),
         "effect_sek": round(effect, 2) if effect is not None else None,
         "total_sek": subtotal if period_end == end else None,
