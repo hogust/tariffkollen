@@ -235,16 +235,17 @@ async function refreshOverview(){
     const values=[['Tidsdifferentierad hittills',totalFmt(fixedTotal,t.period_total_sek==null)],['Timbaserad hittills',totalFmt(pilotTotal,p?.period_total_sek==null)],[diff!=null&&diff<0?'Merkostnad med timpris':'Besparing med timpris',totalFmt(diff==null?null:Math.abs(diff),partial)],['Aktuellt effektpris',data.current_price_sek_per_kw==null?'Saknas':overviewFmt(data.current_price_sek_per_kw)+'/kW']];
     tiles.replaceChildren();
     for(const [name,value] of values){const tile=document.createElement('div');tile.className='tile';const label=document.createElement('small');label.textContent=name;const strong=document.createElement('strong');strong.textContent=value;tile.append(label,strong);tiles.append(tile)}
-    status.textContent=data.month+' · avslutade timmar till '+new Date(data.cutoff).toLocaleString('sv-SE',{timeZone:'Europe/Stockholm'})+' · '+(t.expected_hours-t.missing_hours)+' / '+t.expected_hours+' timmar med mätvärde · '+t.conflicting_hours+' konflikter. '+(p?.simulation?'Timpris före avtalsstart är simulering. ':'')+(p?.message||'')+(partial?' · ≈ = delbelopp från känt underlag; jämförelsen kan ändras när luckor fylls.':'');
+    status.textContent=data.month+' · avslutade timmar till '+new Date(data.cutoff).toLocaleString('sv-SE',{timeZone:'Europe/Stockholm'})+' · '+(t.expected_hours-t.missing_hours)+' / '+t.expected_hours+' timmar med mätvärde · '+t.conflicting_hours+' konflikter. '+(p?.simulation?'Timpris före avtalsstart är simulering. ':'')+(p?.message||'')+(partial?' · ≈ = delbelopp från känt underlag; jämförelsen kan ändras när luckor fylls eller fler dygnstoppar tillkommer.':'');
     moneyTable(document.getElementById('overview-summary'),['Priskomponent','Tidsindelad','Timpris'],[
       ['Fast avgift',overviewFmt(t.fixed_sek),overviewFmt(p?.fixed_sek)],
       ['Överföring (kända timmar)',overviewFmt(t.known_transfer_sek),overviewFmt(p?.known_transfer_sek)],
-      ['Effektavgift hittills',overviewFmt(t.effect_sek),overviewFmt(p?.known_effect_sek)],
+      [t.effect_provisional?'Effektavgift – miniminivå ('+t.peak_days_count+'/3 dygn)':'Effektavgift hittills',overviewFmt(t.effect_sek),overviewFmt(p?.known_effect_sek)],
+      ...(t.effect_provisional?[['Effektavgift – uppskattning',overviewFmt(t.effect_estimate_sek),'—']]:[]),
       ['Totalt hittills',totalFmt(fixedTotal,t.period_total_sek==null),totalFmt(pilotTotal,p?.period_total_sek==null)]
     ]);
     await TariffCharts.overview(chart,data.rows,orr.value);
     const report=data.peaks;
-    document.getElementById('overview-peak-summary').textContent=(report.average_kw==null?'Dimensionerande medeleffekt ej fastställd':report.average_kw.toFixed(2)+' kW · '+overviewFmt(report.effect_sek))+(report.incomplete?' · Saknade högpristimmar':'')+' · Topp-3 hittills, inte slutlig månadsavgift.';
+    document.getElementById('overview-peak-summary').textContent=(report.average_kw==null?'Dimensionerande medeleffekt ej fastställd':report.average_kw.toFixed(2)+' kW · '+overviewFmt(report.effect_sek))+(report.incomplete?' · Saknade högpristimmar':'')+(report.effect_provisional?' · Miniminivå ('+report.peak_days_count+'/3 dygn). Uppskattning: '+overviewFmt(report.effect_estimate_sek):'')+' · Topp-3 hittills, inte slutlig månadsavgift.';
     await TariffCharts.peaks(document.getElementById('overview-peaks'),report);
   }catch(err){status.textContent='Översikten kunde inte uppdateras: '+err.message}
   finally{overviewBusy=false;button.disabled=false}
@@ -290,7 +291,7 @@ af.addEventListener('submit',async e=>{
     const money=new Intl.NumberFormat('sv-SE',{style:'currency',currency:'SEK'});
     const picker=document.getElementById('peak-month');picker.replaceChildren();
     for(const report of data.peaks){const option=document.createElement('option');option.value=report.month;option.textContent=report.month;picker.append(option)}
-    const renderPeaks=()=>{const report=data.peaks.find(p=>p.month===picker.value);const target=document.getElementById('peak-chart'),summary=document.getElementById('peak-summary');if(!report){target.replaceChildren();summary.textContent='Inget underlag';return}summary.textContent=(report.average_kw==null?'Dimensionerande medeleffekt ej fastställd':report.average_kw.toFixed(2)+' kW · '+money.format(report.effect_sek))+(report.incomplete?' · Saknade högpristimmar; toppar preliminära':'')+' · Guld: verifierade topp-3 för tillgänglig period. Streckad linje: deras medelvärde.';TariffCharts.peaks(target,report).catch(()=>{summary.textContent='Effektdiagrammet kunde inte visas.'})};
+    const renderPeaks=()=>{const report=data.peaks.find(p=>p.month===picker.value);const target=document.getElementById('peak-chart'),summary=document.getElementById('peak-summary');if(!report){target.replaceChildren();summary.textContent='Inget underlag';return}summary.textContent=(report.average_kw==null?'Dimensionerande medeleffekt ej fastställd':report.average_kw.toFixed(2)+' kW · '+money.format(report.effect_sek))+(report.incomplete?' · Saknade högpristimmar; toppar preliminära':'')+(report.effect_provisional?' · Miniminivå ('+report.peak_days_count+'/3 dygn), uppskattning '+money.format(report.effect_estimate_sek):'')+' · Guld: verifierade topp-3 för tillgänglig period. Streckad linje: deras medelvärde.';TariffCharts.peaks(target,report).catch(()=>{summary.textContent='Effektdiagrammet kunde inte visas.'})};
     picker.onchange=renderPeaks;if(data.peaks.length)picker.value=data.peaks[data.peaks.length-1].month;renderPeaks();
     await TariffCharts.costs(chart,data.rows,row=>{
       details.replaceChildren();
