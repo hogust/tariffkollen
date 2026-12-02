@@ -82,3 +82,19 @@ def test_november_cost_so_far_excludes_the_remaining_55_hours():
     assert result["effect_sek"] == 135
     assert result["period_total_sek"] == 548.23
     assert result["total_sek"] is None
+
+
+def test_first_two_days_preliminary_effect():
+    from tariffkollen.analysis import peak_days
+    start,_=month_bounds("2026-12")
+    cutoff=datetime.fromisoformat("2026-12-02T13:00+01:00")
+    rows=[Hour(h,5 if h.astimezone(start.tzinfo).day==1 else 4,"influx") for h in expected_hours(start,cutoff)]
+    result=monthly_cost("2026-12",14,rows,cutoff=cutoff)
+    assert result["effect_provisional"]
+    assert result["peak_days_count"]==2
+    assert result["effect_sek"]==405
+    assert result["effect_estimate_sek"]==607.5
+    assert result["period_total_sek"] is None
+    report=peak_days("2026-12",rows,cutoff)
+    assert report["effect_sek"]==405
+    assert report["effect_estimate_sek"]==607.5
