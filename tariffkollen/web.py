@@ -442,7 +442,9 @@ def tariff_overview(level: int=14, resolution: str="day"):
     peaks=peak_days(month,observations,cutoff)
     return {"month":month,"cutoff":cutoff.isoformat(),"updated":now.isoformat(),
             "summary":fixed,"rows":aggregate(records,resolution,True),
-            "peaks":peaks,"current_price_sek_per_kw":current_price,"current_price_basis":current_price_basis}
+            "peaks":peaks,"current_price_sek_per_kw":current_price,"current_price_basis":current_price_basis,
+            "current_price_hour":now.replace(minute=0,second=0,microsecond=0).isoformat(),
+            "pilot_transfer_rate":pilot.get("transfer_rate") if pilot else None}
 
 
 @app.get("/sources/compare")
@@ -505,5 +507,26 @@ def live_power():
         return {"status":"ok" if age<=60 else "stale","net_kw":value/1000,
                 "sample_time":stamp.isoformat(),"age_seconds":round(age),
                 "sign_verified":False}
+    except Exception:
+        return {"status":"connection_error"}
+
+
+@app.get("/live/hour")
+def live_hour():
+    from .meter import partial_hour, COUNTER_CONTEXT
+    from .gothenburg import high_price
+    now=datetime.now(timezone.utc)
+    start=now.replace(minute=0,second=0,microsecond=0)
+    state=jobs.load()
+    if not state: return {"status":"unconfigured"}
+    try:
+        change_only=change_only_counter()
+        context=COUNTER_CONTEXT if change_only else timedelta(minutes=10)
+        samples=jobs.job_client(state).samples("Wh","total_import",start-context,now)
+        result=partial_hour(samples,start,now,change_only=change_only)
+        result["high_price"]=high_price(start)
+        if result["status"]=="ok":
+            result["fixed_transfer_sek"]=result["energy_kwh"]*.065
+        return result
     except Exception:
         return {"status":"connection_error"}
