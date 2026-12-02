@@ -19,7 +19,7 @@
 .filterbar{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:16px}.filterbar label{flex:1 1 155px;margin:0}.filterbar button{flex:0 0 auto}.analysis-note{font-size:.9rem;color:var(--muted)}
 .cost-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:12px 0}.cost-table th,.cost-table td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right}.cost-table th:first-child,.cost-table td:first-child{text-align:left}.cost-table tfoot{font-weight:700}.table-scroll{overflow-x:auto}.cost-table button{padding:5px 9px;background:var(--bg);color:var(--ink)}
 </style><header>⚡ Tariffkollen</header><main><nav id="nav"></nav>
-<div id="overview"><h1>Översikt · aktuell månad</h1><section><div class="filterbar"><label>Avtalad effektnivå<select id="overview-level"><option>6</option><option>10</option><option selected>14</option></select></label><label>Intervall<select id="overview-resolution"><option value="hour">Timme</option><option value="day" selected>Dygn</option><option value="week">Vecka</option></select></label><button id="overview-refresh" type="button">Uppdatera</button></div><div class="grid" id="live-tiles"><div class="tile"><small>Automatisk import</small><strong id="sync-state">Hämtar…</strong><p id="sync-detail" class="muted"></p></div><div class="tile"><small>Aktuellt nätutbyte</small><strong id="live-power">Hämtar…</strong><p id="live-detail" class="muted"></p></div></div><p class="muted" id="mode" aria-live="polite">Hämtar månadens kostnader…</p><div class="grid" id="tiles"></div><div id="overview-summary"></div></section><section><h2>Ackumulerad kostnad</h2><p class="analysis-note">Samma mätunderlag för båda modellerna. Dygn/vecka: grupperade kostnadsstaplar. Timme: två ackumulerade linjer med zoom. Streckad linje betyder känt delbelopp. Endast avslutade timmar.</p><div id="chart"></div></section><section><h2>Dimensionerande effekttoppar</h2><p id="overview-peak-summary"></p><div id="overview-peaks"></div></section></div>
+<div id="overview"><h1>Översikt · aktuell månad</h1><section><div class="filterbar"><label>Avtalad effektnivå<select id="overview-level"><option>6</option><option>10</option><option selected>14</option></select></label><label>Intervall<select id="overview-resolution"><option value="hour">Timme</option><option value="day" selected>Dygn</option><option value="week">Vecka</option></select></label><button id="overview-refresh" type="button">Uppdatera</button></div><div class="grid" id="live-tiles"><div class="tile"><small>Automatisk import</small><strong id="sync-state">Hämtar…</strong><p id="sync-detail" class="muted"></p></div><div class="tile"><small>Aktuellt nätutbyte</small><strong id="live-power">Hämtar…</strong><p id="live-detail" class="muted"></p></div></div><section><h2>Pågående timme</h2><p id="hour-status" class="muted">Hämtar…</p><div class="grid" id="hour-tiles"></div><p id="hour-cost" class="muted"></p><p class="muted">Medelvärde av uppmätt del av timmen, inte prognos. Kostnaderna nedan ingår inte i månadens avslutade timmar.</p></section><p class="muted" id="mode" aria-live="polite">Hämtar månadens kostnader…</p><div class="grid" id="tiles"></div><div id="overview-summary"></div></section><section><h2>Ackumulerad kostnad</h2><p class="analysis-note">Samma mätunderlag för båda modellerna. Dygn/vecka: grupperade kostnadsstaplar. Timme: två ackumulerade linjer med zoom. Streckad linje betyder känt delbelopp. Endast avslutade timmar.</p><div id="chart"></div></section><section><h2>Dimensionerande effekttoppar</h2><p id="overview-peak-summary"></p><div id="overview-peaks"></div></section></div>
 <div id="history" hidden><h1>Historisk analys</h1><section><h2>Datatäckning</h2><button id="months" type="button">Visa månader</button><pre id="monthresult"></pre><form action="coverage" method="get"><label>Från (inklusive)<input name="start" placeholder="2025-01-01T00:00:00+01:00" required></label><label>Till (exklusive)<input name="end" placeholder="2025-02-01T00:00:00+01:00" required></label><button>Analysera</button></form></section></div>
 <div id="tariffs" hidden><h1>Tariffer</h1><section>
 <h2>Göteborg Energi Elnät · Tidsindelad elnätsavgift</h2>
@@ -214,6 +214,7 @@ tariffForm.addEventListener('submit', async event => {
 });
 for(const [id,label] of Object.entries(pages)){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{for(const k of Object.keys(pages))document.getElementById(k).hidden=k!==id;document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));document.getElementById('result').hidden=true};document.getElementById('nav').append(b)}document.querySelector('nav button').click();
 let overviewBusy=false;
+let liveTariff=null,lastPartialHour=null;
 const overviewMoney=new Intl.NumberFormat('sv-SE',{style:'currency',currency:'SEK'});
 const overviewFmt=v=>v==null?'Saknas':overviewMoney.format(v);
 const ol=document.getElementById('overview-level'),orr=document.getElementById('overview-resolution');
@@ -226,6 +227,8 @@ async function refreshOverview(){
   try{
     const response=await fetch('tariffs/overview?'+new URLSearchParams({level:ol.value,resolution:orr.value}),{cache:'no-store'});
     const data=await response.json();if(!response.ok)throw Error(data.detail||'Anropet misslyckades');
+    liveTariff={hour:data.current_price_hour,price:data.current_price_sek_per_kw,transfer:data.pilot_transfer_rate,level:ol.value};
+    if(lastPartialHour)renderPartialHour(lastPartialHour);
     const t=data.summary,p=t.pilot;
     const known=(m,e)=>m&&!m.message&&m.fixed_sek!=null&&m.known_transfer_sek!=null&&m[e]!=null?m.fixed_sek+m.known_transfer_sek+m[e]:null;
     const fixedTotal=t.period_total_sek??known(t,'effect_sek'),pilotTotal=p?.period_total_sek??known(p,'known_effect_sek');
@@ -331,6 +334,20 @@ document.getElementById('source-compare').addEventListener('submit',async e=>{
   }catch(err){status.textContent=err.message}finally{button.disabled=false}
 });
 
+function renderPartialHour(h){
+  const status=document.getElementById('hour-status'),target=document.getElementById('hour-tiles'),cost=document.getElementById('hour-cost');
+  target.replaceChildren();cost.textContent='';
+  const labels={unconfigured:'Konfigurera InfluxDB först.',stale:'Senaste energimätvärdet är för gammalt.',no_recent_sample:'Inget nytt mätvärde för timmen.',missing_boundary:'Mätvärde vid timgränsen saknas.',counter_decreased:'Energiräknaren har minskat.',counter_gap:'Lucka i energimätningen.',connection_error:'InfluxDB kunde inte nås.',conflict:'Motstridiga mätvärden.'};
+  if(h.status!=='ok'){status.textContent=labels[h.status]||'Otillräckligt mätunderlag.';return}
+  const fmt=(v,u)=>new Intl.NumberFormat('sv-SE',{maximumFractionDigits:3}).format(v)+' '+u;
+  status.textContent=new Date(h.hour_start).toLocaleTimeString('sv-SE',{timeZone:'Europe/Stockholm',hour:'2-digit',minute:'2-digit'})+' · '+fmt(h.elapsed_minutes,'min uppmätta')+' · '+(h.high_price?'Högpristid':'Lågpristid')+' · Mätvärde '+new Date(h.sample_time).toLocaleTimeString('sv-SE',{timeZone:'Europe/Stockholm'});
+  for(const [label,value] of [['Importerad energi',fmt(h.energy_kwh,'kWh')],['Medeleffekt hittills',fmt(h.elapsed_average_kw,'kW')],['Slutlig timmedeleffekt minst',fmt(h.hour_average_floor_kw,'kW')]]){
+    const tile=document.createElement('div');tile.className='tile';const small=document.createElement('small');small.textContent=label;const strong=document.createElement('strong');strong.textContent=value;tile.append(small,strong);target.append(tile);
+  }
+  const p=liveTariff;
+  const valid=p&&p.level===ol.value&&Date.parse(p.hour)===Date.parse(h.hour_start)&&p.price!=null&&p.transfer!=null;
+  cost.textContent='Tidsdifferentierad överföring hittills: '+overviewFmt(h.fixed_transfer_sek)+' (eventuell toppavgift tillkommer). '+(valid?'Timpris: '+overviewFmt(h.energy_kwh*p.price)+' effekt + '+overviewFmt(h.energy_kwh*p.transfer)+' överföring = '+overviewFmt(h.energy_kwh*(p.price+p.transfer))+' hittills.':'Timprisets kostnad saknar verifierat aktuellt pris.');
+}
 let liveBusy=false;
 async function refreshLive(){
   if(liveBusy||document.getElementById('overview').hidden)return;
@@ -340,6 +357,7 @@ async function refreshLive(){
   const fmt=t=>t?new Date(t).toLocaleString('sv-SE',{timeZone:'Europe/Stockholm'}):'—';
   try{
     await Promise.all([
+      (async()=>{try{const res=await fetch('live/hour',{cache:'no-store'});if(!res.ok)throw Error();lastPartialHour=await res.json();renderPartialHour(lastPartialHour)}catch(e){lastPartialHour={status:'connection_error'};renderPartialHour(lastPartialHour)}})(),
       (async()=>{try{
         const res=await fetch('sync/status',{cache:'no-store'});if(!res.ok)throw Error();const s=await res.json();
         sync.textContent=!s.configured?'Ej konfigurerad':!s.enabled?'Pausad':s.state==='retry'?'Anslutningsfel':s.state==='waiting'?'Väntar på ny timme':'Synkroniserar';
