@@ -111,8 +111,12 @@ def peak_days(month, observations, cutoff):
     incomplete=any(d["missing_high_hours"] for d in days.values())
     top_days={d["day"] for d in top}
     average=sum(d["peak_kw"] for d in top)/3 if len(top)==3 and not incomplete else (0 if not any(d["high_hours"] for d in days.values()) else None)
+    provisional = cutoff < end and not incomplete and 0 < len(top) < 3
+    if provisional: average = sum(d["peak_kw"] for d in top)/3
     for d in days.values():
         d["top_three"]=d["day"] in top_days
         d["verified_top"]=d["top_three"] and not incomplete and len(top)==3
     return {"month":month,"days":list(days.values()),"average_kw":average,
-            "effect_sek":None if average is None else average*135,"incomplete":incomplete}
+            "effect_sek":None if average is None else average*135,"incomplete":incomplete,
+            "peak_days_count":len(top),"effect_provisional":provisional,
+            "effect_estimate_sek":sum(d["peak_kw"] for d in top)/len(top)*135 if provisional else None}
