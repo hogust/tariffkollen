@@ -92,3 +92,7 @@ Cachekorrigering: dashboard skickas med no-store, charts.js får innehållsbaser
 ## Dev 0.1.14-dev.11 – källprioritering
 
 Filimport har uttryckligt val av källtyp: grid: för användarverifierade nätägarvärden, file: för övriga filer. Prioritet grid, file, influx/övrigt, power:. Bara en entydig nätägarkälla (eller flera överensstämmande nätägarkällor) löser avvikelse mot lägre prioritet; övriga konflikter behåller tidigare strikta regler. Inga observationer från annan källa raderas. Samma källtyp och filnamn uppdaterar tidigare observationer. Gamla filer klassas inte om automatiskt. Källjämförelse per timme under Datakällor, max 32 dagar, visar vald källa, alla observationer, avvikelse i kWh, luckor och lösta/olösta konflikter. Källklassning är användarens intyg, inte extern autentisering. Dev.10 visuellt godkänd av användaren; Dev.11 regressionstester tillagda, CI/HA ännu ej verifierade.
+
+## Dev 0.1.14-dev.12
+
+Preliminär tidsindelad effektavgift vid 1–2 högprisdygn med komplett högprisunderlag: summan av hittillsvarande dygnstoppar delad med tre, gånger 135 kr/kW, visas som miniminivå och ingår i preliminär total. Separat uppskattning = medel av tillgängliga dygnstoppar gånger 135. Strikt total förblir okänd tills tre dygn finns. Diagram och översikt visar antal dygn. Saknade högpristimmar behåller strikt hantering. Regressionstest tillagt; CI och HA ännu ej verifierade.
