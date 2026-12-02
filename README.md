@@ -85,3 +85,7 @@ Preliminär tidsindelad effektavgift vid 1–2 högprisdygn med komplett högpri
 ## Dev 0.1.14-dev.13
 
 Översikt visar synkstatus, senast sparade timme och fördröjning mot förväntad brytpunkt, även utan importjobb. Aktuellt nätutbyte från W/aktuellt_natutbyte hämtas läsande via konfigurerat importjobb, var 10:e sekund när översikten visas. Teckenkonvention ej verifierad, visas därför som signerat nätutbyte utan import/exportetikett. Mätvärden äldre än 60 sekunder markeras som äldre; sökfönster 10 minuter. Inga nya råvärden sparas. Pågående timmes energiberäkning, kommande timpriser, effektivare historikåteranvändning och priscache återstår. Regressionstest tillagt; CI/HA ännu ej verifierade.
+
+## Dev 0.1.14-dev.14 – pågående timme
+
+Läsande hämtning av Wh/total_import var tionde sekund när översikten visas. Visar importerad energi sedan timgräns, medeleffekt under uppmätt del av timmen och lägsta möjliga slutliga timmedeleffekt (kWh/1h). Hanterar interpolerad gräns respektive change-only, avvisar räknarreset, lucka, motstridiga och gamla värden. Visar tidsindelad överföringskostnad och pilotens effekt+överföring när validerat pris för exakt aktuell timme/effektnivå finns. Ingen extrapolering, ingen uppskattning av tillkommande toppavgift ännu, inga preliminära värden sparas eller adderas till avslutade timmar. Kommande timpriser, prognos och priscache återstår. Regressionstest tillagt; CI/HA ej verifierade.
