@@ -472,3 +472,38 @@ def source_comparison(start: str, end: str):
                        "selected_kwh":winner.kwh if winner else None,
                        "observations":[{"source":r.source,"kwh":r.kwh,"difference_kwh":r.kwh-winner.kwh} for r in values]})
     return {"rows":result,"resolved":len(resolved),"unresolved":len(unresolved)}
+
+
+@app.get("/sync/status")
+def sync_status():
+    state=jobs.load()
+    now=datetime.now(timezone.utc)
+    target=(now-timedelta(minutes=10)).replace(minute=0,second=0,microsecond=0)
+    db=store()
+    try: latest=db.db.execute("SELECT MAX(start) FROM hours WHERE start < ?",(target.isoformat(),)).fetchone()[0]
+    finally: db.close()
+    end=datetime.fromisoformat(latest)+timedelta(hours=1) if latest else None
+    return {"configured":bool(state),"enabled":bool(state.get("enabled")),
+            "state":state.get("state","unconfigured"),"cursor":state.get("cursor"),
+            "latest_hour":latest,"target":target.isoformat(),
+            "lag_hours":max(0,(target-end).total_seconds()/3600) if end else None}
+
+@app.get("/live/power")
+def live_power():
+    from math import isfinite
+    state=jobs.load()
+    if not state:
+        return {"status":"unconfigured"}
+    now=datetime.now(timezone.utc)
+    try:
+        client=jobs.job_client(state)
+        samples=client.samples("W","aktuellt_natutbyte",now-timedelta(minutes=10),now)
+        if not samples: return {"status":"no_recent_sample"}
+        stamp,value=max(samples,key=lambda row:row[0])
+        age=(now-stamp).total_seconds()
+        if not isfinite(value) or age<0: return {"status":"invalid"}
+        return {"status":"ok" if age<=60 else "stale","net_kw":value/1000,
+                "sample_time":stamp.isoformat(),"age_seconds":round(age),
+                "sign_verified":False}
+    except Exception:
+        return {"status":"connection_error"}
