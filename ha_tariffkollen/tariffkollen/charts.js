@@ -1,10 +1,11 @@
 /* Shared local Plotly rendering. No external resources. */
 window.TariffCharts = {
-  costs(target, rows, select, cumulativeRows=null) {
+  costs(target, rows, select, cumulativeRows=null, axis=null) {
     const css = getComputedStyle(document.documentElement);
     const color = key => css.getPropertyValue(key).trim();
     const parts = [['Fast avgift','fixed_sek','#8396a9'],['Överföring','known_transfer_sek','#4a9fc5'],['Effekt','effect_sek','#d6a04c']];
     const x = rows.map(r=>r.month);
+    const categories=axis||x;
     const traces = [];
     const format = new Intl.NumberFormat('sv-SE',{maximumFractionDigits:0});
     const totals = (m,model) => {
@@ -34,9 +35,9 @@ window.TariffCharts = {
         traces.push({type:'scatter',mode:'lines+markers',name,x:cumulativeRows.map(r=>r.month),y:cumulativeRows.map(r=>key==='pilot'?r.pilot?.total_sek??null:r.total_sek),yaxis:'y2',connectgaps:false,line:{color:fill,width:2.5},marker:{size:4},hovertemplate:'%{x}<br>'+name+': %{y:.2f} kr<extra></extra>'});
       }
     }
-    const layout={barmode:'stack',paper_bgcolor:color('--panel'),plot_bgcolor:color('--panel'),
+    const layout={barmode:'relative',paper_bgcolor:color('--panel'),plot_bgcolor:color('--panel'),
       font:{color:color('--ink')},margin:{l:65,r:cumulativeRows?80:15,t:75,b:85},height:420,
-      xaxis:{type:'category',categoryorder:'array',categoryarray:x,tickmode:'array',tickvals:x.filter((_,i)=>i%Math.max(1,Math.ceil(x.length/18))===0),ticktext:x.filter((_,i)=>i%Math.max(1,Math.ceil(x.length/18))===0),automargin:true,title:'Vänster: tidsdifferentierad · Höger: timpris (randig)'},
+      xaxis:{type:'category',categoryorder:'array',categoryarray:categories,...(axis?{range:[-.5,categories.length-.5]}:{}),tickmode:'array',tickvals:categories.filter((_,i)=>i%Math.max(1,Math.ceil(categories.length/18))===0),ticktext:categories.filter((_,i)=>i%Math.max(1,Math.ceil(categories.length/18))===0),automargin:true,title:'Vänster: tidsdifferentierad · Höger: timpris (randig)'},
       yaxis:{title:cumulativeRows?'kr per intervall':'kr inkl. moms',gridcolor:color('--line'),rangemode:'tozero'},
       ...(cumulativeRows?{yaxis2:{title:'Ackumulerat kr',overlaying:'y',side:'right',showgrid:false,rangemode:'tozero'}}:{}),
       legend:{orientation:'h',y:1.15},hovermode:'closest'};
@@ -45,13 +46,13 @@ window.TariffCharts = {
       target.on('plotly_click',e=>{const row=rows.find(r=>r.month===e.points[0]?.x);if(row&&select)select(row)});
     });
   },
-  overview(target, rows, resolution) {
+  overview(target, rows, resolution, axis=null) {
     if(resolution!=='hour'){
       const known=rows.map(row=>{
         const fill=(m,fields)=>m?{...m,...Object.fromEntries(fields.map(k=>[k,m[k]??m['partial_'+k]??null]))}:null;
         return {...fill(row,['fixed_sek','known_transfer_sek','effect_sek']),pilot:fill(row.pilot,['fixed_sek','known_transfer_sek','known_effect_sek'])};
       });
-      return this.costs(target,known,null);
+      return this.costs(target,known,null,null,axis);
     }
     const css=getComputedStyle(document.documentElement);
     const color=k=>css.getPropertyValue(k).trim();
@@ -70,12 +71,13 @@ window.TariffCharts = {
           hovertemplate:'%{x}<br>'+name+(partial?' · känt delbelopp':'')+': %{y:.2f} kr<extra></extra>'});
       }
     }
-    const ticks=rows.filter((r,i)=>i===0||r.month.slice(0,10)!==rows[i-1].month.slice(0,10));
+    const categories=axis||rows.map(r=>r.month);
+    const ticks=categories.filter((r,i)=>i===0||r.slice(0,10)!==categories[i-1].slice(0,10));
     return Plotly.react(target,traces,{height:420,paper_bgcolor:color('--panel'),plot_bgcolor:color('--panel'),
       font:{color:color('--ink')},margin:{l:65,r:20,t:55,b:70},legend:{orientation:'h',y:1.15},
-      xaxis:{type:'category',categoryorder:'array',categoryarray:rows.map(r=>r.month),
-        tickmode:'array',tickvals:ticks.filter((_,i)=>i%3===0).map(r=>r.month),ticktext:ticks.filter((_,i)=>i%3===0).map(r=>r.month.slice(8,10)+'/'+r.month.slice(5,7)),automargin:true},
-      yaxis:{title:'Ackumulerat kr inkl. moms',rangemode:'tozero',gridcolor:color('--line')},hovermode:'x',dragmode:'zoom',uirevision:'overview-hour'},
+      xaxis:{type:'category',categoryorder:'array',categoryarray:categories,range:[-.5,categories.length-.5],
+        tickmode:'array',tickvals:ticks.filter((_,i)=>i%3===0),ticktext:ticks.filter((_,i)=>i%3===0).map(r=>r.slice(8,10)+'/'+r.slice(5,7)),automargin:true},
+      yaxis:{title:'Ackumulerat kr inkl. moms',rangemode:'tozero',gridcolor:color('--line')},hovermode:'x',dragmode:'zoom',uirevision:'overview-hour-'+categories[0]},
       {responsive:true,displaylogo:false});
   },
   forward(target, rows) {
@@ -83,9 +85,9 @@ window.TariffCharts = {
     const color=k=>css.getPropertyValue(k).trim();
     const formatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Stockholm',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
     const labels=rows.map(r=>formatter.format(new Date(r.hour)));
-    const traces=['actual','preview'].map(basis=>({type:'bar',name:basis==='actual'?'Publicerat':'Preliminärt',x:rows.map(r=>r.hour),y:rows.map(r=>r.basis===basis?r.price:null),customdata:labels,marker:{color:basis==='actual'?'#4a9fc5':'#d6a04c',pattern:{shape:basis==='preview'?'/':''}},hovertemplate:'%{customdata}<br>%{y:.3f} kr/kW<extra>%{fullData.name}</extra>'}));
+    const traces=['actual','preview'].map(basis=>({type:'bar',name:basis==='actual'?'Publicerat':'Preliminärt',x:rows.map(r=>r.hour),y:rows.map(r=>r.basis===basis&&r.price!=null?r.price*100:null),customdata:labels,marker:{color:basis==='actual'?'#4a9fc5':'#d6a04c',pattern:{shape:basis==='preview'?'/':''}},hovertemplate:'%{customdata}<br>%{y:.1f} öre/kW<extra>%{fullData.name}</extra>'}));
     const step=rows.length>96?24:rows.length>48?12:4;
-    return Plotly.react(target,traces,{height:320,barmode:'overlay',paper_bgcolor:color('--panel'),plot_bgcolor:color('--panel'),font:{color:color('--ink')},margin:{l:65,r:15,t:45,b:80},legend:{orientation:'h'},xaxis:{type:'category',categoryorder:'array',categoryarray:rows.map(r=>r.hour),tickmode:'array',tickvals:rows.filter((_,i)=>i%step===0).map(r=>r.hour),ticktext:labels.filter((_,i)=>i%step===0),automargin:true},yaxis:{title:'kr/kW inkl. moms',gridcolor:color('--line'),rangemode:'tozero'}},{responsive:true,displaylogo:false});
+    return Plotly.react(target,traces,{height:320,barmode:'overlay',paper_bgcolor:color('--panel'),plot_bgcolor:color('--panel'),font:{color:color('--ink')},margin:{l:65,r:15,t:45,b:80},legend:{orientation:'h'},xaxis:{type:'category',categoryorder:'array',categoryarray:rows.map(r=>r.hour),tickmode:'array',tickvals:rows.filter((_,i)=>i%step===0).map(r=>r.hour),ticktext:labels.filter((_,i)=>i%step===0),automargin:true},yaxis:{title:'öre/kW inkl. moms',gridcolor:color('--line'),rangemode:'tozero'}},{responsive:true,displaylogo:false});
   },
   peaks(target, report) {
     const css=getComputedStyle(document.documentElement);
