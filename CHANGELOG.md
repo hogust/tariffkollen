@@ -107,3 +107,7 @@ Läsande hämtning av Wh/total_import var tionde sekund när översikten visas. 
 ## Dev 0.1.14-dev.16 – prisprognos och cache
 
 Hämtar från aktuell timme till slutet av sjunde kalenderdygnet i svensk normaltid. Visningsval 24/48 timmar eller hela perioden, utan ny hämtning vid byte. Visar API:s created om det finns, samt hämtningstid. Fastställda produktionspriser valideras och sparas i prices.sqlite bredvid energidatabasen, separat per produkt och UTC-timme. Fullständiga cacheintervall återanvänds i kostnadsberäkning; ofullständiga intervall hämtas igen. Prognos hämtas alltid från API och lagras inte. UAT cachas inte. Cache ingår inte i historikexport. API:s faktiska svar, CI och HA ännu ej verifierade; regressionstest tillagt.
+
+## Dev 0.1.14-dev.17 – nollimport vid solöverskott
+
+Tomma timmar kan i normalt räknarläge återställas till 0 kWh om identiska, omslutande observationer finns inom 24 timmar. Ändrad räknarställning över en tom timme antas inte vara noll i normalt läge. Change-only-läge behåller tidigare explicita händelsebaserade semantik. Importarbetaren försöker automatiskt återställa saknade avslutade timmar de senaste tre dygnen var 15:e minut när ordinarie import är ikapp; befintliga observationer skrivs inte över. Äldre luckor hanteras via Läs om vald månad. Kontrollera influx_change_only i HA vid ändringsloggning. Tester för omslutande nollvärden, oklara luckor och solöverskott tillagda; CI/HA och rådata 3 december ej verifierade.
