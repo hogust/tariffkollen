@@ -109,3 +109,7 @@ Kommande effektpriser visas i öre/kW. Ackumulerad översikt visar hela tariffm�
 ## Dev 0.1.14-dev.19
 
 Ackumulerad kostnad i översikten: vid dygn/vecka behålls ackumulerade grupperade komponentstaplar på vänster Y-axel och två totalkostnadslinjer läggs till på separat höger Y-axel. Linjer visar strikt total när tillgänglig, annars känt delbelopp med streckad linje. Hela månadens x-axel behålls utan framtida kostnadsvärden. Timvyn behåller befintliga linjer utan täta staplar. Gemensam linjerendering i kostnadsanalysen visar också kända delbelopp när strikt total saknas. Inga tariffberäkningar ändrade. CI och HA-visuell verifiering återstår.
+
+## Dev 0.1.14-dev.20
+
+Översiktens kombinationsdiagram skiljer periodkostnader (rows, ej ackumulerade) från löpande månadstotaler (cumulative_rows). Staplar visar kostnad per dygn/vecka, linjer visar summan från månadens början på höger axel. Timvyn använder cumulative_rows. Hela månadens axel kvarstår. Fast avgift bokförs vid månadsstart och effektavgiftens förändringar kan vara negativa innan tre dygnstoppar finns. Regressionstest kontrollerar att summan av periodkostnader motsvarar varje ackumulerad punkt för båda modellerna. CI/HA ej verifierade.
