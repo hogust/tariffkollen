@@ -120,3 +120,7 @@ Tomma timmar kan i normalt räknarläge återställas till 0 kWh om identiska, o
 ## Dev 0.1.14-dev.18
 
 Kommande effektpriser visas i öre/kW. Ackumulerad översikt visar hela tariffmånadens x-axel utan framtida kostnadsvärden. Effektavgift hittills beräknas som medelvärdet av upp till tre tillgängliga dygnstoppar gånger 135 kr/kW, på samma rad; vid färre än tre dygn kan värdet minska. Historisk slutlig total och dataluckor behåller strikt validering. Pågående timme visar effektutrymme och prognostiserad ökning relativt avslutade dygnstoppar; lågpristid påverkar inte toppavgiften. Vid otillräckligt underlag visas ingen säker gräns. Prognos bygger på uppmätt medeleffekt, ej styrning eller avisering. Regressionstester tillagda; CI/HA ej verifierade.
+
+## Dev 0.1.14-dev.19
+
+Ackumulerad kostnad i översikten: vid dygn/vecka behålls ackumulerade grupperade komponentstaplar på vänster Y-axel och två totalkostnadslinjer läggs till på separat höger Y-axel. Linjer visar strikt total när tillgänglig, annars känt delbelopp med streckad linje. Hela månadens x-axel behålls utan framtida kostnadsvärden. Timvyn behåller befintliga linjer utan täta staplar. Gemensam linjerendering i kostnadsanalysen visar också kända delbelopp när strikt total saknas. Inga tariffberäkningar ändrade. CI och HA-visuell verifiering återstår.
