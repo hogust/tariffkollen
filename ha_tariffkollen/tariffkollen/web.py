@@ -538,10 +538,14 @@ def tariff_forward(level: int=14):
     if level not in (6,10,14):
         raise HTTPException(400,"Ogiltig effektnivå.")
     start=datetime.now(timezone.utc).replace(minute=0,second=0,microsecond=0)
-    end=start+timedelta(hours=48)
+    from .gothenburg import NORMAL_TIME
+    local=start.astimezone(NORMAL_TIME)
+    end=(local.replace(hour=0)+timedelta(days=7)).astimezone(timezone.utc)
     try:
-        payload=GridAPI("production").prices(f"GN{level}KWST",start,end)
+        payload=GridAPI("production").prices(f"GN{level}KWST",start,end,forward=True)
         rows=forward_prices(payload,start,end)
     except (OSError,ValueError,KeyError,TypeError,RuntimeError):
         raise HTTPException(503,"Kommande priser kunde inte hämtas eller valideras.")
-    return {"rows":rows,"level":level,"start":start.isoformat(),"end":end.isoformat()}
+    return {"rows":rows,"level":level,"start":start.isoformat(),"end":end.isoformat(),
+            "created":payload.get("created") if isinstance(payload.get("created"),str) else None,
+            "fetched":datetime.now(timezone.utc).isoformat()}
