@@ -58,6 +58,12 @@ def counter_hours(samples, start, end, max_gap=timedelta(minutes=10), source="in
             rows.append(Hour(a, energy, source))
             continue
         if first == last:
+            # Equal counter observations bracketing the entire hour establish
+            # zero import even without a sample inside it. Bound the evidence
+            # window; a changing or unbounded counter is not proof of zero.
+            if first > 0 and last < len(ts) and ts[last]-ts[first-1] <= COUNTER_CONTEXT and data[ts[first-1]] == data[ts[last]]:
+                rows.append(Hour(a, 0, source))
+                continue
             gaps[a] = "missing_samples"
             continue
         x,y = boundary(a),boundary(b)
