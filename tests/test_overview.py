@@ -26,7 +26,18 @@ def test_overview_completed_hours(tmp_path, monkeypatch):
     assert result["month"]=="2026-11"
     assert result["summary"]["missing_hours"]==0
     assert result["summary"]["effect_sek"]==135
-    assert abs(result["rows"][-1]["total_sek"]-result["summary"]["period_total_sek"])<.01
-    assert abs(result["rows"][-1]["pilot"]["total_sek"]-result["summary"]["pilot"]["period_total_sek"])<.01
+    assert abs(result["cumulative_rows"][-1]["total_sek"]-result["summary"]["period_total_sek"])<.01
+    assert abs(result["cumulative_rows"][-1]["pilot"]["total_sek"]-result["summary"]["pilot"]["period_total_sek"])<.01
     assert "hourly_prices" not in result["summary"]["pilot"]
     assert result["current_price_sek_per_kw"] is None
+
+    running_fixed=running_pilot=0
+    for daily, cumulative in zip(result["rows"],result["cumulative_rows"],strict=True):
+        running_fixed+=daily["total_sek"]
+        running_pilot+=daily["pilot"]["total_sek"]
+        assert daily["month"]==cumulative["month"]
+        assert abs(running_fixed-cumulative["total_sek"])<1e-8
+        assert abs(running_pilot-cumulative["pilot"]["total_sek"])<1e-8
+    assert result["rows"][-1]["total_sek"]<result["cumulative_rows"][-1]["total_sek"]
+    assert result["axis"][-1]=="2026-11-30"
+    assert result["cumulative_rows"][-1]["month"]=="2026-11-28"
