@@ -104,3 +104,7 @@ Preliminär tidsindelad effektavgift vid 1–2 högprisdygn med komplett högpri
 ## Dev 0.1.14-dev.14 – pågående timme
 
 Läsande hämtning av Wh/total_import var tionde sekund när översikten visas. Visar importerad energi sedan timgräns, medeleffekt under uppmätt del av timmen och lägsta möjliga slutliga timmedeleffekt (kWh/1h). Hanterar interpolerad gräns respektive change-only, avvisar räknarreset, lucka, motstridiga och gamla värden. Visar tidsindelad överföringskostnad och pilotens effekt+överföring när validerat pris för exakt aktuell timme/effektnivå finns. Ingen extrapolering, ingen uppskattning av tillkommande toppavgift ännu, inga preliminära värden sparas eller adderas till avslutade timmar. Kommande timpriser, prognos och priscache återstår. Regressionstest tillagt; CI/HA ej verifierade.
+
+## Dev 0.1.14-dev.15 – kommande priser
+
+Översikt visar kommande 48 timmars effektpriser från produktions-API för vald effektnivå. Actual har företräde framför preview, preliminära priser visas randigt, saknade timmar lämnas tomma. Preview används aldrig i historisk kostnadsberäkning. Uppdateras var femte minut när översikten visas. Enkel prognos för slutlig timmedeleffekt antar fortsatt uppmätt medeleffekt efter minst fem uppmätta minuter. Prognos påverkar inte kostnadshistoriken. API:s faktiska framtida täckning och HA/CI ej verifierade. Regressionstest för prisvalidering tillagt. Månadsprognos, toppvarning, priscache och historikoptimering återstår.
