@@ -93,3 +93,7 @@ Läsande hämtning av Wh/total_import var tionde sekund när översikten visas. 
 ## Dev 0.1.14-dev.15 – kommande priser
 
 Översikt visar kommande 48 timmars effektpriser från produktions-API för vald effektnivå. Actual har företräde framför preview, preliminära priser visas randigt, saknade timmar lämnas tomma. Preview används aldrig i historisk kostnadsberäkning. Uppdateras var femte minut när översikten visas. Enkel prognos för slutlig timmedeleffekt antar fortsatt uppmätt medeleffekt efter minst fem uppmätta minuter. Prognos påverkar inte kostnadshistoriken. API:s faktiska framtida täckning och HA/CI ej verifierade. Regressionstest för prisvalidering tillagt. Månadsprognos, toppvarning, priscache och historikoptimering återstår.
+
+## Dev 0.1.14-dev.16 – prisprognos och cache
+
+Hämtar från aktuell timme till slutet av sjunde kalenderdygnet i svensk normaltid. Visningsval 24/48 timmar eller hela perioden, utan ny hämtning vid byte. Visar API:s created om det finns, samt hämtningstid. Fastställda produktionspriser valideras och sparas i prices.sqlite bredvid energidatabasen, separat per produkt och UTC-timme. Fullständiga cacheintervall återanvänds i kostnadsberäkning; ofullständiga intervall hämtas igen. Prognos hämtas alltid från API och lagras inte. UAT cachas inte. Cache ingår inte i historikexport. API:s faktiska svar, CI och HA ännu ej verifierade; regressionstest tillagt.
