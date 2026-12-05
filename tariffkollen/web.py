@@ -441,7 +441,8 @@ def tariff_overview(level: int=14, resolution: str="day"):
     records=list(interval_rows(month,level,observations,pilot,cutoff))
     peaks=peak_days(month,observations,cutoff)
     return {"month":month,"cutoff":cutoff.isoformat(),"updated":now.isoformat(),
-            "summary":fixed,"rows":aggregate(records,resolution,True),"axis":overview_axis(month,resolution),
+            "summary":fixed,"rows":aggregate(records,resolution,False),
+            "cumulative_rows":aggregate(records,resolution,True),"axis":overview_axis(month,resolution),
             "peaks":peaks,"current_price_sek_per_kw":current_price,"current_price_basis":current_price_basis,
             "current_price_hour":now.replace(minute=0,second=0,microsecond=0).isoformat(),
             "pilot_transfer_rate":pilot.get("transfer_rate") if pilot else None}
