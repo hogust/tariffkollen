@@ -128,3 +128,7 @@ Ackumulerad kostnad i översikten: vid dygn/vecka behålls ackumulerade gruppera
 ## Dev 0.1.14-dev.20
 
 Översiktens kombinationsdiagram skiljer periodkostnader (rows, ej ackumulerade) från löpande månadstotaler (cumulative_rows). Staplar visar kostnad per dygn/vecka, linjer visar summan från månadens början på höger axel. Timvyn använder cumulative_rows. Hela månadens axel kvarstår. Fast avgift bokförs vid månadsstart och effektavgiftens förändringar kan vara negativa innan tre dygnstoppar finns. Regressionstest kontrollerar att summan av periodkostnader motsvarar varje ackumulerad punkt för båda modellerna. CI/HA ej verifierade.
+
+## Dev 0.1.14-dev.21
+
+Översiktens kostnadsdiagram fördelar hela den fasta avgiften för båda modellerna samt hittills beräknad tidsdifferentierad effektavgift jämnt över månadens avslutade timmar. Överföring och timprisets effekt förblir faktiska timkostnader. Staplar visar fördelad periodkostnad, linjer dess ackumulerade summa; sista punkten motsvarar månadens kostnad hittills vid komplett underlag. Fördelningen är retrospektiv och tidigare punkter ändras när fler timmar tillkommer. Framtida timmar är tomma. Historisk kostnadsanalys och tariffregler oförändrade. Regressionstest uppdaterat; CI/HA ej verifierade.
