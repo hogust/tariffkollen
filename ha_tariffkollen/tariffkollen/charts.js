@@ -57,14 +57,15 @@ window.TariffCharts = {
       target.on('plotly_click',e=>{const row=rows.find(r=>r.month===e.points[0]?.x);if(row&&select)select(row)});
     });
   },
-  overview(target, rows, resolution, axis=null) {
+  overview(target, rows, resolution, axis=null, cumulativeRows=rows) {
     if(resolution!=='hour'){
       const known=rows.map(row=>{
         const fill=(m,fields)=>m?{...m,...Object.fromEntries(fields.map(k=>[k,m[k]??m['partial_'+k]??null]))}:null;
         return {...fill(row,['fixed_sek','known_transfer_sek','effect_sek']),pilot:fill(row.pilot,['fixed_sek','known_transfer_sek','known_effect_sek'])};
       });
-      return this.costs(target,known,null,rows,axis,true);
+      return this.costs(target,known,null,cumulativeRows,axis,false);
     }
+    rows=cumulativeRows;
     const css=getComputedStyle(document.documentElement);
     const color=k=>css.getPropertyValue(k).trim();
     const traces=[];
