@@ -41,3 +41,11 @@ def test_overview_completed_hours(tmp_path, monkeypatch):
     assert result["rows"][-1]["total_sek"]<result["cumulative_rows"][-1]["total_sek"]
     assert result["axis"][-1]=="2026-11-30"
     assert result["cumulative_rows"][-1]["month"]=="2026-11-28"
+
+    # The full fees are distributed over elapsed hours, not charged on day one.
+    for daily in result["rows"]:
+        assert abs(daily["fixed_sek"]-200*daily["expected_hours"]/len(hours))<1e-8
+        assert abs(daily["effect_sek"]-135*daily["expected_hours"]/len(hours))<1e-8
+        assert abs(daily["pilot"]["fixed_sek"]-200*daily["expected_hours"]/len(hours))<1e-8
+    assert abs(sum(d["fixed_sek"] for d in result["rows"])-200)<1e-8
+    assert abs(sum(d["effect_sek"] for d in result["rows"])-135)<1e-8
