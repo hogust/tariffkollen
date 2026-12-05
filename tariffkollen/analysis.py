@@ -9,10 +9,10 @@ def interval_rows(month, level, observations, pilot, cutoff, allocation='accrual
     rows,conflicts=monthly_rows(observations)
     conflicts=set(conflicts)
     hours=list(expected_hours(start,max(start,min(end,cutoff))))
-    if allocation not in ('accrual','allocated','variable'):
+    if allocation not in ('accrual','allocated','variable','overview'):
         raise ValueError('Invalid allocation')
     month_hours=len(list(expected_hours(start,end)))
-    month_result=monthly_cost(month,level,observations,cutoff=cutoff) if allocation=='allocated' else None
+    month_result=monthly_cost(month,level,observations,cutoff=cutoff) if allocation in ('allocated','overview') else None
     peaks={}
     prior=0.0
     peak_unknown=False
@@ -38,10 +38,11 @@ def interval_rows(month, level, observations, pilot, cutoff, allocation='accrual
                "known_effect_sek":None if price is None or kwh is None else price*kwh,
                "price_basis":pilot["price_basis"]}
         fixed=FIXED_SEK[level] if i==0 else 0
-        if allocation=="allocated":
-            fixed=FIXED_SEK[level]/month_hours
+        if allocation in ("allocated","overview"):
+            divisor=len(hours) if allocation=="overview" else month_hours
+            fixed=FIXED_SEK[level]/divisor
             increment=None if month_result["effect_sek"] is None or not hours else month_result["effect_sek"]/len(hours)
-            if p is not None: p["fixed_sek"]=pilot["fixed_unrounded"]/month_hours
+            if p is not None: p["fixed_sek"]=pilot["fixed_unrounded"]/divisor
         elif allocation=="variable":
             fixed=0
             increment=0
