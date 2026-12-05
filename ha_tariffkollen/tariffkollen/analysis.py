@@ -25,8 +25,9 @@ def interval_rows(month, level, observations, pilot, cutoff, allocation='accrual
             else:
                 day=h.astimezone(NORMAL_TIME).date()
                 peaks[day]=max(peaks.get(day,0),kwh)
-        # Lower-bound accrual until three days are observed. Unknown after missing peak input.
-        accrued=sum(sorted(peaks.values(),reverse=True)[:3])*45
+        # Current charge uses the available distinct-day maxima, up to three.
+        top=sorted(peaks.values(),reverse=True)[:3]
+        accrued=sum(top)*135/len(top) if top else 0
         increment=None if peak_unknown else accrued-prior
         prior=accrued
         p=None
@@ -112,11 +113,57 @@ def peak_days(month, observations, cutoff):
     top_days={d["day"] for d in top}
     average=sum(d["peak_kw"] for d in top)/3 if len(top)==3 and not incomplete else (0 if not any(d["high_hours"] for d in days.values()) else None)
     provisional = cutoff < end and not incomplete and 0 < len(top) < 3
-    if provisional: average = sum(d["peak_kw"] for d in top)/3
+    if provisional: average = sum(d["peak_kw"] for d in top)/len(top)
     for d in days.values():
         d["top_three"]=d["day"] in top_days
-        d["verified_top"]=d["top_three"] and not incomplete and len(top)==3
+        d["verified_top"]=d["top_three"] and not incomplete
     return {"month":month,"days":list(days.values()),"average_kw":average,
             "effect_sek":None if average is None else average*135,"incomplete":incomplete,
             "peak_days_count":len(top),"effect_provisional":provisional,
             "effect_estimate_sek":sum(d["peak_kw"] for d in top)/len(top)*135 if provisional else None}
+
+
+def overview_axis(month,resolution):
+    """Category labels for the entire billing month, without future observations."""
+    start,end=month_bounds(month)
+    keys=[]
+    for h in expected_hours(start,end):
+        local=h.astimezone(LOCAL)
+        key=(local.isoformat(timespec="minutes") if resolution=="hour" else
+             local.date().isoformat() if resolution=="day" else
+             (local.date()-timedelta(days=local.weekday())).isoformat())
+        if not keys or keys[-1]!=key: keys.append(key)
+    return keys
+
+
+def peak_headroom(report,hour,energy_kwh,elapsed_minutes):
+    """Estimate increase relative to completed high-price daily peaks.
+    No increase is charged during low-price hours; no claim when data is missing.
+    """
+    if not high_price(hour):
+        return {"status":"low_price"}
+    if report["incomplete"]:
+        return {"status":"incomplete"}
+    day=hour.astimezone(NORMAL_TIME).date().isoformat()
+    daily={d["day"]:d["peak_kw"] for d in report["days"] if d["peak_kw"] is not None}
+    others=sorted((v for k,v in daily.items() if k!=day),reverse=True)
+    threshold=max(daily.get(day,0),others[2] if len(others)>=3 else 0)
+    # With fewer than three days, an additional day's peak can change the
+    # divisor itself; avoid claiming a guaranteed no-increase threshold.
+    if len(others)<3 and day not in daily:
+        return {"status":"insufficient_days"}
+    def charge(values):
+        top=sorted(values,reverse=True)[:3]
+        return sum(top)*135/len(top) if top else 0
+    base=charge(daily.values())
+    def increase(kw):
+        updated={**daily,day:max(daily.get(day,0),kw)}
+        return max(0,charge(updated.values())-base)
+    remaining=max(0,1-elapsed_minutes/60)
+    available=max(0,threshold-energy_kwh)
+    forecast=energy_kwh/(elapsed_minutes/60) if elapsed_minutes>=5 else None
+    return {"status":"ok","threshold_kw":threshold,"remaining_kwh":available,
+            "remaining_average_kw":available/remaining if remaining>0 else None,
+            "increase_floor_sek":increase(energy_kwh),
+            "increase_forecast_sek":increase(forecast) if forecast is not None else None,
+            "forecast_kw":forecast}
