@@ -438,7 +438,7 @@ def tariff_overview(level: int=14, resolution: str="day"):
     except (OSError,ValueError,KeyError,TypeError):
         pass
     fixed["pilot"]={k:v for k,v in pilot.items() if k not in ("hourly_prices","transfer_rate","fixed_unrounded")} if pilot else None
-    records=list(interval_rows(month,level,observations,pilot,cutoff))
+    records=list(interval_rows(month,level,observations,pilot,cutoff,allocation='overview'))
     peaks=peak_days(month,observations,cutoff)
     return {"month":month,"cutoff":cutoff.isoformat(),"updated":now.isoformat(),
             "summary":fixed,"rows":aggregate(records,resolution,False),
