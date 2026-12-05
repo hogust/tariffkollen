@@ -19,7 +19,7 @@
 .filterbar{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:16px}.filterbar label{flex:1 1 155px;margin:0}.filterbar button{flex:0 0 auto}.analysis-note{font-size:.9rem;color:var(--muted)}
 .cost-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:12px 0}.cost-table th,.cost-table td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right}.cost-table th:first-child,.cost-table td:first-child{text-align:left}.cost-table tfoot{font-weight:700}.table-scroll{overflow-x:auto}.cost-table button{padding:5px 9px;background:var(--bg);color:var(--ink)}
 </style><header>⚡ Tariffkollen</header><main><nav id="nav"></nav>
-<div id="overview"><h1>Översikt · aktuell månad</h1><section><div class="filterbar"><label>Avtalad effektnivå<select id="overview-level"><option>6</option><option>10</option><option selected>14</option></select></label><label>Intervall<select id="overview-resolution"><option value="hour">Timme</option><option value="day" selected>Dygn</option><option value="week">Vecka</option></select></label><button id="overview-refresh" type="button">Uppdatera</button></div><div class="grid" id="live-tiles"><div class="tile"><small>Automatisk import</small><strong id="sync-state">Hämtar…</strong><p id="sync-detail" class="muted"></p></div><div class="tile"><small>Aktuellt nätutbyte</small><strong id="live-power">Hämtar…</strong><p id="live-detail" class="muted"></p></div></div><section><h2>Pågående timme</h2><p id="hour-status" class="muted">Hämtar…</p><div class="grid" id="hour-tiles"></div><p id="hour-cost" class="muted"></p><p class="muted">Prognosen antar samma genomsnittliga förbrukning under resten av timmen och visas efter fem uppmätta minuter. Kostnaderna nedan ingår inte i månadens avslutade timmar.</p></section><p class="muted" id="mode" aria-live="polite">Hämtar månadens kostnader…</p><div class="grid" id="tiles"></div><div id="overview-summary"></div></section><section><h2>Kommande effektpriser · 48 timmar</h2><p id="forward-status" class="muted" aria-live="polite">Hämtar…</p><div id="forward-chart"></div><p class="muted">Publicerade priser används i beräkningen. Randiga preliminära priser kan ändras. Tomma timmar saknar pris. Endast effektavgift, inklusive moms.</p></section><section><h2>Ackumulerad kostnad</h2><p class="analysis-note">Samma mätunderlag för båda modellerna. Dygn/vecka: grupperade kostnadsstaplar. Timme: två ackumulerade linjer med zoom. Streckad linje betyder känt delbelopp. Endast avslutade timmar.</p><div id="chart"></div></section><section><h2>Dimensionerande effekttoppar</h2><p id="overview-peak-summary"></p><div id="overview-peaks"></div></section></div>
+<div id="overview"><h1>Översikt · aktuell månad</h1><section><div class="filterbar"><label>Avtalad effektnivå<select id="overview-level"><option>6</option><option>10</option><option selected>14</option></select></label><label>Intervall<select id="overview-resolution"><option value="hour">Timme</option><option value="day" selected>Dygn</option><option value="week">Vecka</option></select></label><button id="overview-refresh" type="button">Uppdatera</button></div><div class="grid" id="live-tiles"><div class="tile"><small>Automatisk import</small><strong id="sync-state">Hämtar…</strong><p id="sync-detail" class="muted"></p></div><div class="tile"><small>Aktuellt nätutbyte</small><strong id="live-power">Hämtar…</strong><p id="live-detail" class="muted"></p></div></div><section><h2>Pågående timme</h2><p id="hour-status" class="muted">Hämtar…</p><div class="grid" id="hour-tiles"></div><p id="hour-cost" class="muted"></p><p class="muted">Prognosen antar samma genomsnittliga förbrukning under resten av timmen och visas efter fem uppmätta minuter. Kostnaderna nedan ingår inte i månadens avslutade timmar.</p></section><p class="muted" id="mode" aria-live="polite">Hämtar månadens kostnader…</p><div class="grid" id="tiles"></div><div id="overview-summary"></div></section><section><h2>Kommande effektpriser</h2><label>Visningsperiod<select id="forward-window"><option value="24">24 timmar</option><option value="48">48 timmar</option><option value="168" selected>7 kalenderdygn</option></select></label><p id="forward-status" class="muted" aria-live="polite">Hämtar…</p><div id="forward-chart"></div><p class="muted">Publicerade priser används i beräkningen. Randiga preliminära priser kan ändras. Tomma timmar saknar pris. Endast effektavgift, inklusive moms.</p></section><section><h2>Ackumulerad kostnad</h2><p class="analysis-note">Samma mätunderlag för båda modellerna. Dygn/vecka: grupperade kostnadsstaplar. Timme: två ackumulerade linjer med zoom. Streckad linje betyder känt delbelopp. Endast avslutade timmar.</p><div id="chart"></div></section><section><h2>Dimensionerande effekttoppar</h2><p id="overview-peak-summary"></p><div id="overview-peaks"></div></section></div>
 <div id="history" hidden><h1>Historisk analys</h1><section><h2>Datatäckning</h2><button id="months" type="button">Visa månader</button><pre id="monthresult"></pre><form action="coverage" method="get"><label>Från (inklusive)<input name="start" placeholder="2025-01-01T00:00:00+01:00" required></label><label>Till (exklusive)<input name="end" placeholder="2025-02-01T00:00:00+01:00" required></label><button>Analysera</button></form></section></div>
 <div id="tariffs" hidden><h1>Tariffer</h1><section>
 <h2>Göteborg Energi Elnät · Tidsindelad elnätsavgift</h2>
@@ -374,7 +374,15 @@ async function refreshLive(){
 document.querySelector('nav button').addEventListener('click',refreshLive);
 setInterval(refreshLive,10000);refreshLive();
 
-let forwardBusy=false,forwardPending=false;
+let forwardBusy=false,forwardPending=false,forwardData=null;
+function renderForward(){
+  if(!forwardData||String(forwardData.level)!==ol.value)return;
+  const data=forwardData,rows=data.rows.slice(0,Number(document.getElementById('forward-window').value));
+  const actual=rows.filter(r=>r.basis==='actual').length,preview=rows.filter(r=>r.basis==='preview').length;
+  const fmt=t=>t&&!Number.isNaN(Date.parse(t))?new Date(t).toLocaleString('sv-SE',{timeZone:'Europe/Stockholm'}):'—';
+  document.getElementById('forward-status').textContent=data.level+' kW · '+actual+' publicerade, '+preview+' preliminära, '+(rows.length-actual-preview)+' saknade timmar. Publicering: '+fmt(data.created)+' · Hämtat: '+fmt(data.fetched);
+  return TariffCharts.forward(document.getElementById('forward-chart'),rows);
+}
 async function refreshForward(){
   if(document.getElementById('overview').hidden)return;
   if(forwardBusy){forwardPending=true;return}
@@ -385,12 +393,12 @@ async function refreshForward(){
     const response=await fetch('tariffs/forward?'+new URLSearchParams({level}),{cache:'no-store'});
     const data=await response.json();if(!response.ok)throw Error(data.detail||'Anropet misslyckades');
     if(level!==ol.value){forwardPending=true;return}
-    const actual=data.rows.filter(r=>r.basis==='actual').length,preview=data.rows.filter(r=>r.basis==='preview').length;
-    status.textContent=level+' kW · '+actual+' publicerade, '+preview+' preliminära, '+(data.rows.length-actual-preview)+' saknade timmar.';
-    await TariffCharts.forward(target,data.rows);
-  }catch(err){status.textContent=err.message;target.replaceChildren()}
+    forwardData=data;
+    await renderForward();
+  }catch(err){forwardData=null;status.textContent=err.message;target.replaceChildren()}
   finally{forwardBusy=false;if(forwardPending){forwardPending=false;refreshForward()}}
 }
+document.getElementById('forward-window').addEventListener('change',()=>{renderForward()});
 ol.addEventListener('change',refreshForward);
 document.getElementById('overview-refresh').addEventListener('click',refreshForward);
 document.querySelector('nav button').addEventListener('click',refreshForward);
