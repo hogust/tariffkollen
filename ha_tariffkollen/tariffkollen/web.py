@@ -530,3 +530,18 @@ def live_hour():
         return result
     except Exception:
         return {"status":"connection_error"}
+
+
+@app.get("/tariffs/forward")
+def tariff_forward(level: int=14):
+    from .forward import forward_prices
+    if level not in (6,10,14):
+        raise HTTPException(400,"Ogiltig effektnivå.")
+    start=datetime.now(timezone.utc).replace(minute=0,second=0,microsecond=0)
+    end=start+timedelta(hours=48)
+    try:
+        payload=GridAPI("production").prices(f"GN{level}KWST",start,end)
+        rows=forward_prices(payload,start,end)
+    except (OSError,ValueError,KeyError,TypeError,RuntimeError):
+        raise HTTPException(503,"Kommande priser kunde inte hämtas eller valideras.")
+    return {"rows":rows,"level":level,"start":start.isoformat(),"end":end.isoformat()}
