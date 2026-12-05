@@ -84,7 +84,8 @@ window.TariffCharts = {
     const formatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Stockholm',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
     const labels=rows.map(r=>formatter.format(new Date(r.hour)));
     const traces=['actual','preview'].map(basis=>({type:'bar',name:basis==='actual'?'Publicerat':'Preliminärt',x:rows.map(r=>r.hour),y:rows.map(r=>r.basis===basis?r.price:null),customdata:labels,marker:{color:basis==='actual'?'#4a9fc5':'#d6a04c',pattern:{shape:basis==='preview'?'/':''}},hovertemplate:'%{customdata}<br>%{y:.3f} kr/kW<extra>%{fullData.name}</extra>'}));
-    return Plotly.react(target,traces,{height:320,barmode:'overlay',paper_bgcolor:color('--panel'),plot_bgcolor:color('--panel'),font:{color:color('--ink')},margin:{l:65,r:15,t:45,b:80},legend:{orientation:'h'},xaxis:{type:'category',categoryorder:'array',categoryarray:rows.map(r=>r.hour),tickmode:'array',tickvals:rows.filter((_,i)=>i%4===0).map(r=>r.hour),ticktext:labels.filter((_,i)=>i%4===0),automargin:true},yaxis:{title:'kr/kW inkl. moms',gridcolor:color('--line'),rangemode:'tozero'}},{responsive:true,displaylogo:false});
+    const step=rows.length>96?24:rows.length>48?12:4;
+    return Plotly.react(target,traces,{height:320,barmode:'overlay',paper_bgcolor:color('--panel'),plot_bgcolor:color('--panel'),font:{color:color('--ink')},margin:{l:65,r:15,t:45,b:80},legend:{orientation:'h'},xaxis:{type:'category',categoryorder:'array',categoryarray:rows.map(r=>r.hour),tickmode:'array',tickvals:rows.filter((_,i)=>i%step===0).map(r=>r.hour),ticktext:labels.filter((_,i)=>i%step===0),automargin:true},yaxis:{title:'kr/kW inkl. moms',gridcolor:color('--line'),rangemode:'tozero'}},{responsive:true,displaylogo:false});
   },
   peaks(target, report) {
     const css=getComputedStyle(document.documentElement);
