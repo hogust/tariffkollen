@@ -116,3 +116,7 @@ Hämtar från aktuell timme till slutet av sjunde kalenderdygnet i svensk normal
 ## Dev 0.1.14-dev.17 – nollimport vid solöverskott
 
 Tomma timmar kan i normalt räknarläge återställas till 0 kWh om identiska, omslutande observationer finns inom 24 timmar. Ändrad räknarställning över en tom timme antas inte vara noll i normalt läge. Change-only-läge behåller tidigare explicita händelsebaserade semantik. Importarbetaren försöker automatiskt återställa saknade avslutade timmar de senaste tre dygnen var 15:e minut när ordinarie import är ikapp; befintliga observationer skrivs inte över. Äldre luckor hanteras via Läs om vald månad. Kontrollera influx_change_only i HA vid ändringsloggning. Tester för omslutande nollvärden, oklara luckor och solöverskott tillagda; CI/HA och rådata 3 december ej verifierade.
+
+## Dev 0.1.14-dev.18
+
+Kommande effektpriser visas i öre/kW. Ackumulerad översikt visar hela tariffmånadens x-axel utan framtida kostnadsvärden. Effektavgift hittills beräknas som medelvärdet av upp till tre tillgängliga dygnstoppar gånger 135 kr/kW, på samma rad; vid färre än tre dygn kan värdet minska. Historisk slutlig total och dataluckor behåller strikt validering. Pågående timme visar effektutrymme och prognostiserad ökning relativt avslutade dygnstoppar; lågpristid påverkar inte toppavgiften. Vid otillräckligt underlag visas ingen säker gräns. Prognos bygger på uppmätt medeleffekt, ej styrning eller avisering. Regressionstester tillagda; CI/HA ej verifierade.
