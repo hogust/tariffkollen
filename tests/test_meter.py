@@ -15,12 +15,12 @@ def test_reset():
     assert not rows and len(gaps)==1
 
 
-def test_flat_counter_accepts_logged_zero_but_not_an_empty_hour():
+def test_flat_counter_accepts_bounded_empty_zero_hour():
     t = datetime(2025, 1, 1, tzinfo=timezone.utc)
     samples = [(t + timedelta(minutes=minute), 5000) for minute in (-15, 20, 43, 135, 185)]
     rows, gaps = counter_hours(samples, t, t + timedelta(hours=3))
-    assert [(row.start, row.kwh) for row in rows] == [(t, 0), (t + timedelta(hours=2), 0)]
-    assert gaps == {t + timedelta(hours=1): "missing_samples"}
+    assert [(row.start, row.kwh) for row in rows] == [(t, 0), (t + timedelta(hours=1), 0), (t + timedelta(hours=2), 0)]
+    assert not gaps
 
 
 def test_logged_changing_counter_cannot_allocate_energy_across_a_long_gap():
@@ -55,3 +55,22 @@ def test_event_delta_belongs_to_recorded_hour_and_outlier_is_flagged():
     rows, gaps = counter_hours(samples, t, end, change_only=True)
     assert [(row.start, row.kwh) for row in rows] == [(t, 0), (t + timedelta(hours=1), 20)]
     assert gaps == {t + timedelta(hours=2): "hour_above_20_kw"}
+
+
+def test_empty_hour_with_changing_or_unbounded_counter_is_not_zero():
+    t=datetime(2026,12,3,11,tzinfo=timezone.utc)
+    end=t+timedelta(hours=1)
+    for samples in ([(t-timedelta(minutes=1),5000),(end+timedelta(minutes=1),5001)],
+                    [(t-timedelta(days=2),5000),(end,5000)],
+                    [(t-timedelta(minutes=1),5000)]):
+        rows,gaps=counter_hours(samples,t,end)
+        assert not rows
+        assert t in gaps
+
+def test_solar_export_change_only_after_import_resumes():
+    t=datetime(2026,12,3,10,tzinfo=timezone.utc)
+    end=t+timedelta(hours=3)
+    samples=[(t-timedelta(minutes=1),5000),(end+timedelta(minutes=1),5001)]
+    rows,gaps=counter_hours(samples,t,end,change_only=True)
+    assert [r.kwh for r in rows]==[0,0,0]
+    assert not gaps
