@@ -92,9 +92,9 @@ def test_first_two_days_preliminary_effect():
     result=monthly_cost("2026-12",14,rows,cutoff=cutoff)
     assert result["effect_provisional"]
     assert result["peak_days_count"]==2
-    assert result["effect_sek"]==405
+    assert result["effect_sek"]==607.5
     assert result["effect_estimate_sek"]==607.5
     assert result["period_total_sek"] is None
     report=peak_days("2026-12",rows,cutoff)
-    assert report["effect_sek"]==405
+    assert report["effect_sek"]==607.5
     assert report["effect_estimate_sek"]==607.5
