@@ -58,7 +58,7 @@ def monthly_cost(month, level, observations, cutoff=None):
         elif len({hour.astimezone(NORMAL_TIME).date() for hour in peak_hours}) >= 3:
             peak = daily_peak_average(rows[hour] for hour in peak_hours)
         elif provisional:
-            peak = sum(top) / 3
+            peak = sum(top) / len(top)
     energy = sum(rows[hour].kwh for hour in hours if hour in rows)
     fixed = FIXED_SEK[level]
     transfer = energy * 0.065
