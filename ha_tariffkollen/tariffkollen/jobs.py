@@ -7,7 +7,7 @@ from .influx import Influx
 from .influx_settings import change_only_counter, configured_credentials, configured_database
 from .meter import COUNTER_CONTEXT, counter_hours
 from .store import Store
-from .core import LOCAL
+from .core import LOCAL, expected_hours
 
 lock=threading.RLock()
 stop=threading.Event()
@@ -126,7 +126,38 @@ def repair_chunk(snapshot):
                 save(current)
 
 
+def retry_recent_gaps(snapshot,target):
+    """Retry missing completed hours once later counter evidence is available.
+    Never overwrite existing observations; bound the lookback and query size.
+    """
+    end=min(datetime.fromisoformat(snapshot["cursor"]),target)
+    start=max(datetime.fromisoformat(snapshot["start"]),end-timedelta(days=3))
+    if end<=start: return 0
+    db=Store(os.environ.get("TARIFFKOLLEN_DB","data/tariffkollen.sqlite"))
+    try:
+        covered={row.start for row in db.read(start,end)}
+    finally: db.close()
+    missing=set(expected_hours(start,end))-covered
+    if not missing: return 0
+    a,b=min(missing),max(missing)+timedelta(hours=1)
+    client=job_client(snapshot)
+    samples=client.samples("Wh","total_import",a-COUNTER_CONTEXT,b+COUNTER_CONTEXT)
+    rows,_=counter_hours(samples,a,b,source=f'influx:{snapshot["database"]}:Wh:total_import',change_only=change_only_counter())
+    with lock:
+        current=load()
+        if stop.is_set() or not current.get("enabled") or any(current.get(k)!=snapshot.get(k) for k in ("cursor","database","base_url","password")):
+            return 0
+        db=Store(os.environ.get("TARIFFKOLLEN_DB","data/tariffkollen.sqlite"))
+        try: count=db.fill_missing([row for row in rows if row.start in missing])
+        finally: db.close()
+        current["recent_recovered"]=current.get("recent_recovered",0)+count
+        current["last_gap_retry"]=datetime.now(timezone.utc).isoformat()
+        save(current)
+    return count
+
 def run():
+    from time import monotonic
+    next_gap_retry=0
     while not stop.is_set():
         wake.clear()
         try:
@@ -141,6 +172,9 @@ def run():
                 if s.get("repair", {}).get("state") in ("queued", "running"):
                     repair_chunk(s)
                     continue
+                if monotonic()>=next_gap_retry:
+                    next_gap_retry=monotonic()+900
+                    retry_recent_gaps(s,target)
                 with lock:
                     current=load()
                     if current.get("enabled"):
