@@ -403,7 +403,7 @@ def tariff_analysis(start: str, end: str, level: int, resolution: str="day", cum
 
 @app.get("/tariffs/overview")
 def tariff_overview(level: int=14, resolution: str="day"):
-    from .analysis import interval_rows, aggregate, peak_days
+    from .analysis import interval_rows, aggregate, peak_days, overview_axis
     from .gothenburg import NORMAL_TIME
     from .core import hour_key
     now=datetime.now(timezone.utc)
@@ -441,7 +441,7 @@ def tariff_overview(level: int=14, resolution: str="day"):
     records=list(interval_rows(month,level,observations,pilot,cutoff))
     peaks=peak_days(month,observations,cutoff)
     return {"month":month,"cutoff":cutoff.isoformat(),"updated":now.isoformat(),
-            "summary":fixed,"rows":aggregate(records,resolution,True),
+            "summary":fixed,"rows":aggregate(records,resolution,True),"axis":overview_axis(month,resolution),
             "peaks":peaks,"current_price_sek_per_kw":current_price,"current_price_basis":current_price_basis,
             "current_price_hour":now.replace(minute=0,second=0,microsecond=0).isoformat(),
             "pilot_transfer_rate":pilot.get("transfer_rate") if pilot else None}
@@ -513,6 +513,8 @@ def live_power():
 
 @app.get("/live/hour")
 def live_hour():
+    from .analysis import peak_days, peak_headroom
+    from .gothenburg import NORMAL_TIME
     from .meter import partial_hour, COUNTER_CONTEXT
     from .gothenburg import high_price
     now=datetime.now(timezone.utc)
@@ -527,6 +529,16 @@ def live_hour():
         result["high_price"]=high_price(start)
         if result["status"]=="ok":
             result["fixed_transfer_sek"]=result["energy_kwh"]*.065
+            month=start.astimezone(NORMAL_TIME).strftime("%Y-%m")
+            try:
+                first,_=month_bounds(month)
+                db=store()
+                try: observations=db.read(first,start)
+                finally: db.close()
+                report=peak_days(month,observations,start)
+                result["headroom"]=peak_headroom(report,start,result["energy_kwh"],result["elapsed_minutes"])
+            except (ValueError, KeyError):
+                result["headroom"]={"status":"unavailable"}
         return result
     except Exception:
         return {"status":"connection_error"}
